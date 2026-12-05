@@ -1,0 +1,29 @@
+{
+	"name": "@work-right/emdash-plugin-gathering",
+	"version": "0.1.0",
+	"description": "Invite-only gatherings for EmDash: atproto-keyed invites, a registration form builder, broadcasts",
+	"type": "module",
+	"main": "src/index.ts",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"files": [
+		"src"
+	],
+	"license": "MIT",
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"peerDependencies": {
+		"astro": ">=7.0.0",
+		"emdash": ">=1.7.0"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"astro": "^7.4.14",
+		"emdash": "^1.7.0",
+		"typescript": "^6.0.3",
+		"vitest": "^4.1.12"
+	}
+}
