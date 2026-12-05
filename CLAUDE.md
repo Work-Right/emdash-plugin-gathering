@@ -158,13 +158,16 @@ lives in buildtreat:
   - `import` (from buildtreat's D1)
   - `messaging/*` (transports: `email` over `ctx.email`, `bsky-dm` over `ctx.http`, `email-html`)
   - `broadcasts/*` (`audiences`, pure; `ledger`, the snapshot and the resumable run loop)
+  - `site/*` (`tier`, the one visibility rule; `sections`; `photos`, plus `strip-metadata` and `image-size` ported verbatim; `featured`, who's coming; `bucket`, the private R2 bucket via `cloudflare:workers`)
 
   All of it runs against EmDash plugin storage, which only queries indexed
   fields and returns at most 100 rows a page.
 - **Routes in `src/routes/`.** `visitor.ts` (`me`, `register`, `decline`)
   declares `permission: "content:read"`, so `ctx.user` is set for signed-in
   Subscribers. `admin.ts` and `broadcasts.ts` routes keep EmDash's default
-  `plugins:manage` (Admin).
+  `plugins:manage` (Admin). `site.ts` mixes the three: visitor reads use
+  `content:read`, site editing uses `content:edit_any` (Editor),
+  who's-coming curation uses Admin, and `attendees` is public.
 - **Settings and options.** The DM sender's handle and app password are
   plugin settings (`src/settings.ts`; the password is a `secret` field). The
   DM PDS is a plugin option, `dmPds`, because its host must be in the static
@@ -211,13 +214,29 @@ pnpm typecheck   # tsc --noEmit
   rules:
   - visitor routes declare `content:read`;
   - organizer routes declare nothing, which means Admin;
-  - no route is `public`.
+  - site-content editing declares `content:edit_any`;
+  - `attendees` is the **only** public route. A public route gets no
+    `ctx.user` (verified on 1.7.0), so it can only serve data that's
+    public at every tier.
 - **Routes that return `pluginResponse()`** (CSV) must declare
   `response: "raw"`. Without it EmDash wraps the response in JSON.
 - **Broadcast sends are sequential and resumable.** Keep `runBroadcast`
   callback-driven (no storage, no network) and keep the "stop at the
   first retryable failure" rule: Retry depends on it. Email errors from
   `ctx.email` are retryable unless the provider sets `retryable: false`.
+- **Spec §6 leak risks.** Invited and hidden sections live only in plugin
+  storage. Never move them into EmDash content, which every signed-in
+  Subscriber can read. Photo bytes live only in the private bucket
+  (`photosBinding`), never the media library. Every section and photo read
+  goes through `site/tier.ts` `canSee`; don't add a second visibility check
+  or a bypass.
+- **Photos are private-route only.** EmDash requires
+  `X-EmDash-Request: 1` on private routes even for GET, so `<img src>`
+  can't load them; pages use `fetch()` and a `blob:` URL. EmDash also forces
+  `cache-control: private, no-store` on private responses.
+- **Upload bytes are never trusted.** The type comes from the signature,
+  metadata is stripped before storage, and the size is read from the
+  stripped bytes. The 8 MiB photo cap is also EmDash's route body cap.
 - **No regex validation in forms.** Organizer-written patterns would run on
   guest input in the site Worker (ReDoS). Don't bring `pattern` back.
 - **Upstream EmDash contributions go through Bryan.** EmDash's AI policy
