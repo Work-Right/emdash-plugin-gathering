@@ -6,7 +6,14 @@
  * the synthetic email `did-<method>-<id>@atproto.invalid` (every `:` replaced
  * by `-`). `didFromUser` recovers the DID from that, and is the only place in
  * the plugin that does. Replace it once EmDash exposes linked accounts to
- * plugins.
+ * plugins (chainlink buildtreat#158).
+ *
+ * Trust boundary (reviewed against emdash 1.7.0): the email column is not
+ * self-editable. Only `PUT /_emdash/api/admin/users/:id` (Admin) changes it.
+ * Signup and magic-link flows require receiving mail, which can't happen at
+ * the reserved `.invalid` TLD. Forging a DID therefore needs an Admin, who is
+ * already fully trusted, or an Admin adding `atproto.invalid` to the
+ * self-signup allowed domains, which the README forbids.
  */
 
 const SYNTHETIC = /^did-(plc|web)-([a-z0-9._%-]+)@atproto\.invalid$/i;
