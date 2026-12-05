@@ -1,6 +1,7 @@
 import { z } from "astro/zod";
 import { PluginRouteError } from "emdash";
 
+import { unsafePatternReason } from "./safe-pattern.js";
 import { FIELD_TYPES, type FormDefinition } from "./types.js";
 
 export const MAX_PAGES = 20;
@@ -36,6 +37,10 @@ const validationSchema = z.object({
 				return false;
 			}
 		}, "Validation pattern is not a valid regular expression.")
+		.superRefine((p, ctx) => {
+			const reason = unsafePatternReason(p);
+			if (reason) ctx.addIssue({ code: "custom", message: reason });
+		})
 		.optional(),
 	patternMessage: z.string().max(200).optional(),
 });

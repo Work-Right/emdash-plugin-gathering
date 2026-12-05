@@ -68,6 +68,14 @@ describe("parseFormDefinition", () => {
 		rejects(form([field({ name: "a", type: "text", validation: { pattern: "(" } })]), /pattern/i);
 		rejects(form([field({ name: "a", type: "text", validation: { pattern: "a".repeat(201) } })]), /pattern/i);
 	});
+	it("rejects backtracking-prone patterns and accepts ordinary ones", () => {
+		for (const pattern of ["(a+)+$", "^(a|aa)*$", "(x{2,}){3,}", "((ab)*c)+", "(a)\\1", "(?<x>a)\\k<x>"]) {
+			rejects(form([field({ name: "a", type: "text", validation: { pattern } })]), /pattern/i);
+		}
+		for (const pattern of ["^\\+?[0-9 ()-]{7,20}$", "^(?:[a-z]+\\.)?example\\.com$", "^[A-Z]{2}[0-9]+$", "^(yes|no)$", "[(+)]+"]) {
+			expect(() => parseFormDefinition(form([field({ name: "a", type: "text", validation: { pattern } })]))).not.toThrow();
+		}
+	});
 	it("rejects file fields and unknown types", () => {
 		rejects(form([field({ name: "a", type: "file" as never })]), /type/i);
 	});
