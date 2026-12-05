@@ -112,6 +112,14 @@ const sectionView = ({ id, section }: SectionRow) => ({
  */
 const PROFILES_CACHE_KEY = "cache:attendee-profiles";
 const ATTENDEES_CACHE_MS = 5 * 60 * 1000;
+const MISS_CACHE_MS = 60 * 1000;
+
+interface ProfilesCache {
+	at: number;
+	profiles: Record<string, AppviewProfile>;
+	/** DID → when the appview last had no verified profile for it. */
+	misses: Record<string, number>;
+}
 const ATTENDEES_MAX = 200;
 
 const notFound = () => pluginResponse({ status: 404, body: { kind: "text", value: "Not found" } });
@@ -307,14 +315,21 @@ export function createSiteHandlers(
 		async attendees(ctx: RouteContext) {
 			const rows = (await shownAttendees(collections(ctx))).slice(0, ATTENDEES_MAX);
 			const at = Date.parse(now());
-			const cached = await ctx.kv.get<{ at: number; profiles: Record<string, AppviewProfile> }>(PROFILES_CACHE_KEY);
-			const fresh = cached && at - cached.at >= 0 && at - cached.at < ATTENDEES_CACHE_MS ? cached : null;
-			let profiles = fresh?.profiles ?? {};
-			// A DID the cache has never seen (e.g. newly shown) is looked up now; misses (no verified handle) are retried next time.
-			const missing = rows.map((r) => r.did).filter((d) => !(d in profiles));
-			if (missing.length) {
-				profiles = { ...profiles, ...(await profilesFor(ctx.http, missing)) };
-				await ctx.kv.set(PROFILES_CACHE_KEY, { at: fresh?.at ?? at, profiles });
+			const age = (t: number) => at - t;
+			const cached = await ctx.kv.get<ProfilesCache>(PROFILES_CACHE_KEY);
+			const fresh = cached && age(cached.at) >= 0 && age(cached.at) < ATTENDEES_CACHE_MS ? cached : null;
+			const profiles = { ...(fresh?.profiles ?? {}) };
+			// Misses (no verified handle, or the appview was down) are remembered briefly,
+			// so anonymous traffic can't make every request call the appview.
+			const misses = Object.fromEntries(
+				Object.entries(fresh?.misses ?? {}).filter(([, t]) => age(t) >= 0 && age(t) < MISS_CACHE_MS),
+			);
+			const lookup = rows.map((r) => r.did).filter((d) => !(d in profiles) && !(d in misses));
+			if (lookup.length) {
+				const found = await profilesFor(ctx.http, lookup);
+				Object.assign(profiles, found);
+				for (const d of lookup) if (!(d in found)) misses[d] = at;
+				await ctx.kv.set(PROFILES_CACHE_KEY, { at: fresh?.at ?? at, profiles, misses } satisfies ProfilesCache);
 			}
 			return { attendees: hydrateAttendees(rows, profiles) };
 		},

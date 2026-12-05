@@ -28,7 +28,7 @@ function setup(opts: { bucket?: boolean } = {}) {
 			handles: { [ALICE]: "alice.test", [BOB]: "bob.test" },
 			...(url ? { url } : {}),
 		});
-	return { storage, bucket, site, admin, ctx };
+	return { storage, kv, bucket, site, admin, ctx };
 }
 
 async function seed(s: ReturnType<typeof setup>) {
@@ -213,5 +213,17 @@ describe("who's coming", () => {
 		const reg = (await s.storage.registrations.get(ALICE))!;
 		await s.storage.registrations.put(ALICE, { ...reg, status: "declined" });
 		expect((await s.site.attendees(s.ctx({}, null))).attendees).toEqual([]);
+	});
+
+	it("remembers people the appview can't verify, so anonymous hits don't refetch them", async () => {
+		const s = setup();
+		await seed(s);
+		await confirm(s);
+		await s.site.featuredSet(s.ctx({ did: ALICE, shown: true }, ADMIN));
+		const noProfiles = (input: unknown) =>
+			fakeCtx({ storage: s.storage, kv: s.kv, user: undefined, input, handles: {} });
+		expect((await s.site.attendees(noProfiles({}))).attendees).toEqual([]);
+		const cache = await s.kv.get<{ misses: Record<string, number> }>("cache:attendee-profiles");
+		expect(Object.keys(cache!.misses)).toEqual([ALICE]);
 	});
 });
