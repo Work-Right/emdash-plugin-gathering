@@ -105,6 +105,23 @@ describe("visibleFields", () => {
 		expect(names({ diet: [] })).toEqual(["diet", "noDiet", "notVegan"]);
 		expect(names({ diet: ["vegan"] })).toEqual(["diet"]);
 	});
+	it("a hidden controller hides its dependants for every op, including neq and empty, down the chain", () => {
+		const def = form([
+			field({ name: "travel", type: "radio", options: [{ label: "Fly", value: "fly" }, { label: "Drive", value: "drive" }] }),
+			field({ name: "flight_needed", type: "radio", options: [{ label: "Yes", value: "yes" }, { label: "No", value: "no" }], condition: { field: "travel", op: "eq", value: "fly" } }),
+			field({ name: "flight_seat", type: "text", required: true, condition: { field: "flight_needed", op: "neq", value: "no" } }),
+			field({ name: "why_not", type: "text", condition: { field: "flight_needed", op: "empty" } }),
+			field({ name: "seat_notes", type: "text", condition: { field: "flight_seat", op: "empty" } }),
+		]);
+		const names = (answers: Record<string, unknown>) =>
+			visibleFields(def, answers as never).map((f) => f.name);
+		// Driving hides flight_needed, so neither its neq nor its empty dependant shows, nor theirs.
+		expect(names({ travel: "drive" })).toEqual(["travel"]);
+		// Visible controller: the same ops behave as before.
+		expect(names({ travel: "fly" })).toEqual(["travel", "flight_needed", "flight_seat", "why_not", "seat_notes"]);
+		expect(names({ travel: "fly", flight_needed: "no" })).toEqual(["travel", "flight_needed"]);
+		expect(names({ travel: "fly", flight_needed: "yes", flight_seat: "12A" })).toEqual(["travel", "flight_needed", "flight_seat"]);
+	});
 });
 
 describe("settings.emailField", () => {
