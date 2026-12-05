@@ -220,11 +220,15 @@ describe("importBuildtreat: site content", () => {
 				...site(),
 				sections: [{ id: 5, title: " ", body: "", visibility: "invited", position: 1, updated_at: "t", updated_by: "x" }],
 				photos: [{ id: "../evil", section_id: 5, alt: "", width: 1, height: 1, content_type: "image/jpeg", position: 1, created_at: "t" }],
-				featured: [],
+				featured: [{ did: A, blurb: "x".repeat(141), shown: 1, position: 1, updated_at: "t" }],
 			},
 			"now",
 		);
-		expect(res).toMatchObject({ sections: 0, photos: 0 });
-		expect(res.notes).toEqual(["skipped section 5: Give the section a title.", 'skipped a photo with invalid id "../evil"']);
+		expect(res).toMatchObject({ sections: 0, photos: 0, featured: 0 });
+		expect(res.notes).toEqual([
+			"skipped section 5: Give the section a title.",
+			'skipped a photo with invalid id "../evil"',
+			`skipped featured ${A}: Blurbs max out at 140 characters.`,
+		]);
 	});
 });

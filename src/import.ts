@@ -3,6 +3,7 @@ import type { StorageCollection } from "emdash";
 import type { AnswerValue, Answers } from "./forms/types.js";
 import { isDid, normalizeHandle } from "./identity.js";
 import { inviteId } from "./invites.js";
+import { validateBlurb } from "./site/featured.js";
 import { isPhotoType } from "./site/photo-types.js";
 import { validateSection } from "./site/sections.js";
 import type { Featured, Invite, Photo, Registration, Section } from "./storage.js";
@@ -231,7 +232,12 @@ function siteRows(input: BuildtreatExport, notes: string[]) {
 			notes.push(`skipped a featured row with invalid DID ${JSON.stringify(row.did)}`);
 			continue;
 		}
-		featured.push({ id: row.did, data: { blurb: row.blurb, shown: row.shown === 1, position: row.position, updatedAt: row.updated_at } });
+		const blurb = validateBlurb(row.blurb);
+		if (!blurb.ok) {
+			notes.push(`skipped featured ${row.did}: ${blurb.error}`);
+			continue;
+		}
+		featured.push({ id: row.did, data: { blurb: blurb.value, shown: row.shown === 1, position: row.position, updatedAt: row.updated_at } });
 	}
 	return { sections, photos, featured };
 }
