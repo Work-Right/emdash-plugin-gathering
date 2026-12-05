@@ -89,6 +89,7 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 
 			"broadcasts/audiences": { handler: broadcasts.audiences },
 			"broadcasts/list": { handler: broadcasts.list },
+			"broadcasts/get": { input: broadcastInputs.get, handler: broadcasts.get },
 			"broadcasts/test": { input: broadcastInputs.test, handler: broadcasts.test },
 			"broadcasts/send": { input: broadcastInputs.send, handler: broadcasts.send },
 			"broadcasts/retry": { input: broadcastInputs.retry, handler: broadcasts.retry },

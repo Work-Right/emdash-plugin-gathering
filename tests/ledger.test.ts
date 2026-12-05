@@ -5,10 +5,12 @@ import {
 	claimRun,
 	createBroadcast,
 	getBroadcast,
+	getBroadcastView,
 	listBroadcasts,
 	markRecipient,
 	RUN_LEASE_MS,
 	releaseRun,
+	renewRun,
 	runBroadcast,
 	unsentRecipients,
 } from "../src/broadcasts/ledger.js";
@@ -41,12 +43,13 @@ const input = (recipients: Recipient[]) => ({
 describe("createBroadcast", () => {
 	it("snapshots one pending row per recipient, in order, and holds the run", async () => {
 		const c = colls();
-		const { id, run } = await createBroadcast(c, input([rcpt(2), rcpt(1)]), T0);
+		const { id, run } = (await createBroadcast(c, input([rcpt(2), rcpt(1)]), T0))!;
 		expect(await getBroadcast(c.broadcasts, id)).toMatchObject({
 			channel: "email",
 			recipientCount: 2,
 			createdAt: T0.toISOString(),
-			runStartedAt: run,
+			runId: run,
+			runHeartbeatAt: T0.toISOString(),
 		});
 		const rows = await unsentRecipients(c.broadcastRecipients, id);
 		expect(rows.map((r) => [r.key, r.order, r.status])).toEqual([
@@ -55,10 +58,18 @@ describe("createBroadcast", () => {
 		]);
 	});
 
+	it("uses the caller's id once: a resubmitted send creates nothing", async () => {
+		const c = colls();
+		const first = await createBroadcast(c, { ...input([rcpt(1)]), id: "req-1" }, T0);
+		expect(first).toMatchObject({ id: "req-1" });
+		expect(await createBroadcast(c, { ...input([rcpt(1), rcpt(2)]), id: "req-1" }, T0)).toBeNull();
+		expect(await c.broadcastRecipients.count()).toBe(1);
+	});
+
 	it("pages through more than 100 recipients", async () => {
 		const c = colls();
 		const many = Array.from({ length: 130 }, (_, i) => rcpt(i));
-		const { id } = await createBroadcast(c, input(many), T0);
+		const { id } = (await createBroadcast(c, input(many), T0))!;
 		const rows = await unsentRecipients(c.broadcastRecipients, id);
 		expect(rows).toHaveLength(130);
 		expect(rows.map((r) => r.order)).toEqual([...Array(130).keys()]);
@@ -68,7 +79,7 @@ describe("createBroadcast", () => {
 describe("markRecipient", () => {
 	it("records sent, hard-failed and retryable outcomes", async () => {
 		const c = colls();
-		const { id } = await createBroadcast(c, input([rcpt(1), rcpt(2), rcpt(3)]), T0);
+		const { id } = (await createBroadcast(c, input([rcpt(1), rcpt(2), rcpt(3)]), T0))!;
 		const [r1, r2, r3] = await unsentRecipients(c.broadcastRecipients, id);
 		const at = later(1000).toISOString();
 		await markRecipient(c.broadcastRecipients, r1!, { ok: true, messageId: "m1" }, at);
@@ -81,8 +92,9 @@ describe("markRecipient", () => {
 			["did:plc:3", "pending", "RATE_LIMITED", null],
 		]);
 		await markRecipient(c.broadcastRecipients, unsent[1]!, { ok: true, messageId: null }, at);
-		const [view] = await listBroadcasts(c);
-		expect(view!.counts).toEqual({ pending: 0, sent: 2, failed: 1 });
+		const [summary] = await listBroadcasts(c);
+		expect(summary!.counts).toEqual({ pending: 0, sent: 2, failed: 1 });
+		const view = await getBroadcastView(c, id);
 		expect(view!.recipients.find((r) => r.key === "did:plc:3")).toMatchObject({ status: "sent", errorCode: null, updatedAt: at });
 	});
 });
@@ -104,7 +116,7 @@ describe("runBroadcast", () => {
 
 	it("resumes from the stop point against the ledger", async () => {
 		const c = colls();
-		const { id } = await createBroadcast(c, input([rcpt(1), rcpt(2), rcpt(3)]), T0);
+		const { id } = (await createBroadcast(c, input([rcpt(1), rcpt(2), rcpt(3)]), T0))!;
 		const mark = (row: BroadcastRecipient, res: SendResult) => markRecipient(c.broadcastRecipients, row, res, T0.toISOString());
 		const first = [ok, soft];
 		await runBroadcast(await unsentRecipients(c.broadcastRecipients, id), async () => first.shift()!, mark);
@@ -123,35 +135,55 @@ describe("runBroadcast", () => {
 });
 
 describe("run lease", () => {
-	it("refuses a second run while one holds the lease, until release or expiry", async () => {
+	it("refuses a second run while the first keeps its heartbeat, until release or expiry", async () => {
 		const c = colls();
-		const { id, run } = await createBroadcast(c, input([rcpt(1)]), T0);
+		const { id, run } = (await createBroadcast(c, input([rcpt(1)]), T0))!;
 		expect(await claimRun(c.broadcasts, id, later(1000))).toEqual({ ok: false, reason: "busy" });
 		await releaseRun(c.broadcasts, id, run);
 		const claimed = await claimRun(c.broadcasts, id, later(2000));
-		expect(claimed).toEqual({ ok: true, run: later(2000).toISOString() });
+		expect(claimed).toMatchObject({ ok: true });
 		expect(await claimRun(c.broadcasts, id, later(2000 + RUN_LEASE_MS + 1))).toMatchObject({ ok: true });
 		expect(await claimRun(c.broadcasts, "nope", T0)).toEqual({ ok: false, reason: "missing" });
 	});
 
-	it("release only clears its own claim", async () => {
+	it("a heartbeat keeps a long run's lease alive", async () => {
 		const c = colls();
-		const { id, run } = await createBroadcast(c, input([rcpt(1)]), T0);
+		const { id, run } = (await createBroadcast(c, input([rcpt(1)]), T0))!;
+		expect(await renewRun(c.broadcasts, id, run, later(RUN_LEASE_MS - 1))).toBe(true);
+		expect(await claimRun(c.broadcasts, id, later(RUN_LEASE_MS + 1000))).toEqual({ ok: false, reason: "busy" });
+	});
+
+	it("a run whose lease was taken over can't renew or release it", async () => {
+		const c = colls();
+		const { id, run } = (await createBroadcast(c, input([rcpt(1)]), T0))!;
 		const taken = await claimRun(c.broadcasts, id, later(RUN_LEASE_MS + 1));
 		expect(taken.ok).toBe(true);
+		expect(await renewRun(c.broadcasts, id, run, later(RUN_LEASE_MS + 2))).toBe(false);
 		await releaseRun(c.broadcasts, id, run);
-		expect((await getBroadcast(c.broadcasts, id))!.runStartedAt).toBe(later(RUN_LEASE_MS + 1).toISOString());
+		expect((await getBroadcast(c.broadcasts, id))!.runId).toBe(taken.ok ? taken.run : null);
+	});
+
+	it("runBroadcast stops without sending or marking once it can't continue", async () => {
+		const send = vi.fn(async () => ({ ok: true, messageId: null }) as SendResult);
+		const mark = vi.fn(async () => {});
+		const checks = [true, false];
+		const res = await runBroadcast([{ key: "1" }, { key: "2" }], send, mark, async () => checks.shift()!);
+		expect(res).toEqual({ sent: 1, failed: 0, stopped: "LEASE_LOST" });
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(mark).toHaveBeenCalledTimes(1);
 	});
 });
 
 describe("listBroadcasts", () => {
-	it("is newest first with recipients and counts", async () => {
+	it("is newest first with counts, without recipient rows", async () => {
 		const c = colls();
-		const a = await createBroadcast(c, input([rcpt(1)]), T0);
-		const b = await createBroadcast(c, { ...input([rcpt(1), rcpt(2)]), channel: "dm", subject: "" }, later(5000));
+		const a = (await createBroadcast(c, input([rcpt(1)]), T0))!;
+		const b = (await createBroadcast(c, { ...input([rcpt(1), rcpt(2)]), channel: "dm", subject: "" }, later(5000)))!;
 		const list = await listBroadcasts(c);
 		expect(list.map((v) => v.id)).toEqual([b.id, a.id]);
 		expect(list[0]).toMatchObject({ channel: "dm", counts: { pending: 2, sent: 0, failed: 0 } });
-		expect(list[0]!.recipients).toHaveLength(2);
+		expect(list[0]).not.toHaveProperty("recipients");
+		expect((await getBroadcastView(c, b.id))!.recipients).toHaveLength(2);
+		expect(await getBroadcastView(c, "nope")).toBeNull();
 	});
 });

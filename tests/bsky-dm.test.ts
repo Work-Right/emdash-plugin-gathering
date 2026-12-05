@@ -58,13 +58,37 @@ describe('createDmSession', () => {
 describe('resolveHandle', () => {
 	it('returns the DID for a handle, tolerating a leading @', async () => {
 		const fetchFn = vi.fn(async () => jsonResponse(200, { did: 'did:plc:target' }));
-		expect(await resolveHandle(h(fetchFn), SESSION, '@Someone.bsky.social')).toBe('did:plc:target');
+		expect(await resolveHandle(h(fetchFn), SESSION, '@Someone.bsky.social')).toEqual({ ok: true, did: 'did:plc:target' });
 		expect(calls(fetchFn)[0]![0]).toBe('https://bsky.social/xrpc/com.atproto.identity.resolveHandle?handle=someone.bsky.social');
 	});
 
-	it('returns null when the handle does not resolve', async () => {
+	it('a handle that does not resolve is a hard failure', async () => {
 		const fetchFn = vi.fn(async () => jsonResponse(400, { error: 'InvalidRequest', message: 'Unable to resolve handle' }));
-		expect(await resolveHandle(h(fetchFn), SESSION, 'nobody.example')).toBeNull();
+		expect(await resolveHandle(h(fetchFn), SESSION, 'nobody.example')).toEqual({
+			ok: false,
+			code: 'UNRESOLVED_HANDLE',
+			retryable: false,
+			detail: 'Unable to resolve handle'
+		});
+	});
+
+	it('PDS trouble is retryable, not "unresolved"', async () => {
+		const down = await resolveHandle(h(vi.fn(async () => new Response('x', { status: 503 }))), SESSION, 'a.test');
+		expect(down).toMatchObject({ ok: false, code: 'HTTP_503', retryable: true });
+		const limited = await resolveHandle(h(vi.fn(async () => jsonResponse(429, { error: 'RateLimitExceeded' }))), SESSION, 'a.test');
+		expect(limited).toMatchObject({ ok: false, code: 'RateLimitExceeded', retryable: true });
+		const expired = await resolveHandle(h(vi.fn(async () => jsonResponse(400, { error: 'ExpiredToken' }))), SESSION, 'a.test');
+		expect(expired).toMatchObject({ ok: false, code: 'ExpiredToken', retryable: true });
+		const net = await resolveHandle(
+			h(
+				vi.fn(async () => {
+					throw new Error('boom');
+				})
+			),
+			SESSION,
+			'a.test'
+		);
+		expect(net).toMatchObject({ ok: false, code: 'NETWORK', retryable: true });
 	});
 });
 
@@ -128,6 +152,12 @@ describe('sendDm', () => {
 
 		const expired = await sendDm(h(vi.fn(async () => jsonResponse(401, { error: 'ExpiredToken' }))), SESSION, 'did:plc:t', 'hi');
 		expect(expired).toMatchObject({ ok: false, code: 'ExpiredToken', retryable: true });
+
+		// PDSes answer a bad access token with 400, not 401.
+		for (const error of ['ExpiredToken', 'InvalidToken', 'AuthRequired', 'AuthenticationRequired']) {
+			const res = await sendDm(h(vi.fn(async () => jsonResponse(400, { error }))), SESSION, 'did:plc:t', 'hi');
+			expect(res).toMatchObject({ ok: false, code: error, retryable: true });
+		}
 
 		const net = await sendDm(
 			h(

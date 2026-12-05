@@ -72,8 +72,10 @@ export interface Broadcast {
 	sentBy: string;
 	createdAt: string;
 	recipientCount: number;
-	/** Set while a send or retry run holds the broadcast (see ledger RUN_LEASE_MS). */
-	runStartedAt: string | null;
+	/** The send or retry run holding the broadcast; null when none does. */
+	runId: string | null;
+	/** Renewed before every send; the lease lapses RUN_LEASE_MS after it. */
+	runHeartbeatAt: string | null;
 }
 
 export type RecipientStatus = "pending" | "sent" | "failed";

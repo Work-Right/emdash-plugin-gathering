@@ -39,18 +39,20 @@ export function emailOf(form: FormDefinition, registration: Registration): strin
  * capability). The plugin never sees the transport: `send()` resolves on
  * delivery and throws otherwise, so there is no message id.
  *
- * A thrown error is retryable unless the provider sets `retryable: false`
+ * No provider (or the provider vanishing mid-run) is NOT_CONFIGURED and
+ * retryable, so a broadcast stops. A thrown error is retryable unless the provider sets `retryable: false`
  * on it (a per-recipient refusal); a string `code` on the error is kept.
  */
 export async function sendEmail(email: EmailAccess | undefined, message: EmailMessage): Promise<SendResult> {
-	if (!email) return { ok: false, code: "NOT_CONFIGURED", retryable: false };
+	// No provider is a site problem, not this recipient's: stop the run.
+	if (!email) return { ok: false, code: "NOT_CONFIGURED", retryable: true };
 	try {
 		await email.send(message);
 		return { ok: true, messageId: null };
 	} catch (error) {
 		const e = (error ?? {}) as { name?: unknown; code?: unknown; retryable?: unknown; message?: unknown };
 		const detail = typeof e.message === "string" ? e.message : String(error);
-		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: false, detail };
+		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: true, detail };
 		return {
 			ok: false,
 			code: typeof e.code === "string" && e.code ? e.code : "SEND_FAILED",

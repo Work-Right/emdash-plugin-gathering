@@ -97,21 +97,52 @@ export async function createDmSession(http: HttpLike | undefined, cfg: DmConfig)
 	return { ok: true, session: { pds, did: body.did, accessJwt: body.accessJwt } };
 }
 
-/** Handle → DID through the sender's PDS; null when it doesn't resolve. */
-export async function resolveHandle(http: HttpLike, session: DmSession, handle: string): Promise<string | null> {
+/**
+ * Whether a failed XRPC call should stop the run: our token (401, or the
+ * 400 auth errors PDSes send for an expired or invalid JWT, so Retry signs
+ * in again), rate limits, and server trouble. Anything else is an answer
+ * about this recipient that a later attempt would repeat.
+ */
+const AUTH_ERRORS = new Set(["ExpiredToken", "InvalidToken", "AuthRequired", "AuthenticationRequired"]);
+function isRetryable(err: XrpcError): boolean {
+	return err.status === 401 || err.status === 429 || err.status >= 500 || AUTH_ERRORS.has(err.error);
+}
+
+/**
+ * Handle → DID through the sender's PDS. A handle that doesn't resolve is
+ * a hard UNRESOLVED_HANDLE; PDS trouble is retryable so the run stops
+ * instead of failing everyone the outage touches.
+ */
+export async function resolveHandle(
+	http: HttpLike,
+	session: DmSession,
+	handle: string,
+): Promise<{ ok: true; did: string } | { ok: false; code: string; retryable: boolean; detail?: string }> {
 	const clean = handle.trim().replace(/^@/, "").toLowerCase();
-	if (!clean) return null;
+	if (!clean) return { ok: false, code: "UNRESOLVED_HANDLE", retryable: false };
+	let res: Response;
 	try {
-		const res = await http.fetch(
+		res = await http.fetch(
 			`${session.pds}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(clean)}`,
 			{ signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Authorization: `Bearer ${session.accessJwt}` } },
 		);
-		if (!res.ok) return null;
-		const body = (await res.json()) as { did?: unknown };
-		return typeof body.did === "string" ? body.did : null;
-	} catch {
-		return null;
+	} catch (e) {
+		return { ok: false, code: "NETWORK", retryable: true, detail: String(e) };
 	}
+	if (!res.ok) {
+		const err = await xrpcError(res);
+		if (isRetryable(err)) {
+			return { ok: false, code: err.error, retryable: true, ...(err.message ? { detail: err.message } : {}) };
+		}
+		return { ok: false, code: "UNRESOLVED_HANDLE", retryable: false, ...(err.message ? { detail: err.message } : {}) };
+	}
+	try {
+		const body = (await res.json()) as { did?: unknown };
+		if (typeof body.did === "string") return { ok: true, did: body.did };
+	} catch {
+		// Fall through: a 200 without a DID is a PDS problem, not the handle's.
+	}
+	return { ok: false, code: "BAD_RESPONSE", retryable: true, detail: "resolveHandle returned no DID" };
 }
 
 async function chatCall(
@@ -147,12 +178,12 @@ async function chatCall(
 		}
 	}
 	const err = await xrpcError(res);
-	// 401 is our token, not their inbox: stop so Retry signs in again. Any
-	// other 4xx (MessagesDisabled, NotFollowedBySender, BlockedActor,
-	// RecipientNotFound, ConvoLocked, …) belongs to this recipient and a
-	// later attempt would get the same answer.
-	const retryable = res.status === 401 || res.status === 429 || res.status >= 500;
-	return { ok: false, result: { ok: false, code: err.error, retryable, ...(err.message ? { detail: err.message } : {}) } };
+	// Other 4xx answers (MessagesDisabled, NotFollowedBySender, BlockedActor,
+	// RecipientNotFound, ConvoLocked, …) belong to this recipient.
+	return {
+		ok: false,
+		result: { ok: false, code: err.error, retryable: isRetryable(err), ...(err.message ? { detail: err.message } : {}) },
+	};
 }
 
 /** Open (or find) the 1:1 convo with `did` and post `text`, links as facets. */

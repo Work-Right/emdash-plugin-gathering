@@ -5,8 +5,8 @@ import { sendEmail } from "../src/messaging/email.js";
 const msg = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>" };
 
 describe("sendEmail (ctx.email)", () => {
-	it("is NOT_CONFIGURED without ctx.email", async () => {
-		expect(await sendEmail(undefined, msg)).toEqual({ ok: false, code: "NOT_CONFIGURED", retryable: false });
+	it("is NOT_CONFIGURED (stop the run) without ctx.email", async () => {
+		expect(await sendEmail(undefined, msg)).toEqual({ ok: false, code: "NOT_CONFIGURED", retryable: true });
 	});
 
 	it("passes the message through and has no message id", async () => {
@@ -35,6 +35,6 @@ describe("sendEmail (ctx.email)", () => {
 		const send = vi.fn(async () => {
 			throw err;
 		});
-		expect(await sendEmail({ send }, msg)).toMatchObject({ ok: false, code: "NOT_CONFIGURED", retryable: false });
+		expect(await sendEmail({ send }, msg)).toMatchObject({ ok: false, code: "NOT_CONFIGURED", retryable: true });
 	});
 });

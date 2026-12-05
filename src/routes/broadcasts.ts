@@ -8,10 +8,12 @@ import {
 	claimRun,
 	createBroadcast,
 	getBroadcast,
+	getBroadcastView,
 	type LedgerCollections,
 	listBroadcasts,
 	markRecipient,
 	releaseRun,
+	renewRun,
 	runBroadcast,
 	unsentRecipients,
 } from "../broadcasts/ledger.js";
@@ -40,8 +42,17 @@ export const broadcastInputs = {
 		extras: z.array(z.string().max(320)).max(500),
 		subject: subject.optional(),
 		body,
+		/**
+		 * Idempotency key, one per compose: becomes the broadcast id, so a
+		 * double click or a resubmit is a 409 instead of a second delivery.
+		 */
+		requestId: z
+			.string()
+			.regex(/^[A-Za-z0-9_-]{8,100}$/, "requestId must be 8-100 letters, digits, _ or -.")
+			.optional(),
 	}),
 	retry: z.object({ id: z.string().min(1).max(100) }),
+	get: z.object({ id: z.string().min(1).max(100) }),
 };
 
 function collections(ctx: RouteContext) {
@@ -129,6 +140,13 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 	): Promise<BroadcastRunResult> {
 		try {
 			const worklist = await unsentRecipients(c.broadcastRecipients, id);
+			// One DM per account: a handle row can resolve to a DID that another
+			// row (an extra, or an earlier send) already covers.
+			const dmed = new Set<string>();
+			if (broadcast.channel === "dm") {
+				const sentRows = await queryAll(c.broadcastRecipients, { where: { broadcastId: id, status: "sent" } });
+				for (const r of sentRows) if (r.data.did) dmed.add(r.data.did);
+			}
 			const send = async (row: BroadcastRecipient): Promise<SendResult> => {
 				if (broadcast.channel === "email") {
 					if (!row.email) return { ok: false, code: "NO_EMAIL", retryable: false };
@@ -140,12 +158,24 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 					});
 				}
 				if (!session || !ctx.http) return { ok: false, code: "NOT_CONFIGURED", retryable: true };
-				if (!row.did && row.handle) row.did = await resolveHandle(ctx.http, session, row.handle);
+				if (!row.did && row.handle) {
+					const resolved = await resolveHandle(ctx.http, session, row.handle);
+					if (!resolved.ok) return resolved;
+					row.did = resolved.did;
+				}
 				if (!row.did) return { ok: false, code: "UNRESOLVED_HANDLE", retryable: false };
-				return sendDm(ctx.http, session, row.did, broadcast.body);
+				if (dmed.has(row.did)) {
+					return { ok: false, code: "DUPLICATE", retryable: false, detail: "Another row already reaches this account." };
+				}
+				const result = await sendDm(ctx.http, session, row.did, broadcast.body);
+				if (result.ok) dmed.add(row.did);
+				return result;
 			};
-			return await runBroadcast(worklist, send, (row, result) =>
-				markRecipient(c.broadcastRecipients, row, result, now().toISOString()),
+			return await runBroadcast(
+				worklist,
+				send,
+				(row, result) => markRecipient(c.broadcastRecipients, row, result, now().toISOString()),
+				() => renewRun(c.broadcasts, id, run, now()),
 			);
 		} finally {
 			await releaseRun(c.broadcasts, id, run);
@@ -163,8 +193,17 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 			};
 		},
 
+		/** History: newest first, with per-status counts. */
 		async list(ctx: RouteContext) {
 			return { broadcasts: await listBroadcasts(collections(ctx)) };
+		},
+
+		/** One broadcast with every recipient row. */
+		async get(ctx: RouteContext) {
+			const input = broadcastInputs.get.parse(ctx.input);
+			const broadcast = await getBroadcastView(collections(ctx), input.id);
+			if (!broadcast) throw PluginRouteError.notFound("Broadcast not found.");
+			return { broadcast };
 		},
 
 		/** One message to the organizer's own address or handle; nothing is recorded. */
@@ -184,8 +223,15 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 			}
 			const session = await dmSession(ctx);
 			const http = ctx.http!;
-			const did = isDid(input.to) ? input.to : await resolveHandle(http, session, input.to);
-			if (!did) throw PluginRouteError.badRequest(`Couldn't resolve ${input.to} to an account.`);
+			let did = input.to;
+			if (!isDid(did)) {
+				const resolved = await resolveHandle(http, session, input.to);
+				if (!resolved.ok && !resolved.retryable) {
+					throw PluginRouteError.badRequest(`Couldn't resolve ${input.to} to an account.`);
+				}
+				if (!resolved.ok) throw upstream(`Couldn't resolve ${input.to} (${describe(resolved)}).`);
+				did = resolved.did;
+			}
 			const res = await sendDm(http, session, did, input.body);
 			if (!res.ok) throw upstream(`Test DM failed (${describe(res)}).`);
 			return { message: `Test DM sent to ${input.to}.` };
@@ -222,7 +268,13 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 				extras: input.extras,
 				sentBy: ctx.user?.id ?? "unknown",
 			};
-			const { id, run } = await createBroadcast(c, { ...broadcast, recipients }, now());
+			const created = await createBroadcast(
+				c,
+				{ ...broadcast, recipients, ...(input.requestId ? { id: input.requestId } : {}) },
+				now(),
+			);
+			if (!created) throw PluginRouteError.conflict("This broadcast was already sent.");
+			const { id, run } = created;
 			const result = await execute(ctx, c, id, run, broadcast, session);
 			return { id, run: result, message: runMessage(result) };
 		},

@@ -111,10 +111,26 @@ export function audienceMembers(audience: Audience, people: Person[]): Person[] 
 
 const toRecipient = (p: Recipient): Recipient => ({ key: p.key, did: p.did, handle: p.handle, email: p.email });
 
+/** A known person on `channel`; on email, null when they have no address. */
+function reachable(p: Person, channel: Channel): Recipient | null {
+	return channel === "dm" || p.email ? toRecipient(p) : null;
+}
+
+/** Someone the plugin doesn't know: an address on email, a DID or handle on DM. */
+function adHoc(entry: string, handle: string, channel: Channel): Recipient | null {
+	if (channel === "email") {
+		return isEmail(entry) ? { key: `email:${entry.toLowerCase()}`, did: null, handle: null, email: entry } : null;
+	}
+	if (isDid(entry)) return { key: entry, did: entry, handle: null, email: null };
+	if (HANDLE_RE.test(handle)) return { key: `handle:${handle}`, did: null, handle, email: null };
+	return null;
+}
+
 /**
  * Hand-picked extras: a known person (by key, DID or handle) on either
  * channel, or someone new: an email address on email, a DID or handle on
- * DM. Duplicates are dropped; anything unusable comes back in `bad`.
+ * DM. Duplicates are dropped; anything unusable comes back in `bad`,
+ * including, on email, a known person with no address.
  */
 export function resolveExtras(
 	entries: string[],
@@ -133,14 +149,7 @@ export function resolveExtras(
 		const handle = normalizeHandle(entry);
 		const known =
 			byKey.get(entry) ?? (isDid(entry) ? byDid.get(entry) : undefined) ?? byHandle.get(handle);
-		let r: Recipient | null = known ? toRecipient(known) : null;
-		if (!r && channel === "email" && isEmail(entry)) {
-			r = { key: `email:${entry.toLowerCase()}`, did: null, handle: null, email: entry };
-		} else if (!r && channel === "dm" && isDid(entry)) {
-			r = { key: entry, did: entry, handle: null, email: null };
-		} else if (!r && channel === "dm" && HANDLE_RE.test(handle)) {
-			r = { key: `handle:${handle}`, did: null, handle, email: null };
-		}
+		const r = known ? reachable(known, channel) : adHoc(entry, handle, channel);
 		if (r) out.set(r.key, out.get(r.key) ?? r);
 		else bad.push(entry);
 	}

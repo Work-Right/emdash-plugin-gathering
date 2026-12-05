@@ -81,10 +81,11 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `registrations/export` | Admin | `{ formId? }` | CSV (a raw response), with a formula-injection guard |
 | `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, kept, notes }` |
 | `broadcasts/audiences` | Admin | — | `{ people, audiences, channels: { email, dm } }`. `audiences` gives per-channel recipient counts. `channels` says which channels can send right now. |
-| `broadcasts/send` | Admin | `{ channel: "email" \| "dm", audience \| null, extras: string[], subject?, body }` | `{ id, run: { sent, failed, stopped }, message }`. Errors: 400 (validation, unknown extras in `details.bad`, nobody to send to), 503 when the channel isn't configured, 502 when DM sign-in fails. |
+| `broadcasts/send` | Admin | `{ channel: "email" \| "dm", audience \| null, extras: string[], subject?, body, requestId? }` | `{ id, run: { sent, failed, stopped }, message }`. `requestId` is an idempotency key: make one per compose. It becomes the broadcast id, so a double click or resubmit returns 409 instead of sending twice. Errors: 400 (validation, unusable extras in `details.bad`, nobody to send to), 409, 503 when the channel isn't configured, 502 when DM sign-in fails. |
 | `broadcasts/retry` | Admin | `{ id }` | Same as `send`. Errors: 404, 400 when nothing is left to send, 409 while another run holds the broadcast. |
 | `broadcasts/test` | Admin | `{ channel, to, subject?, body }` | `{ message }`. Sends one message to an address or handle and records nothing. |
-| `broadcasts/list` | Admin | — | `{ broadcasts }`: newest first, each with its recipients and `counts` (`pending`, `sent`, `failed`). |
+| `broadcasts/list` | Admin | — | `{ broadcasts }`: newest first, each with `counts` (`pending`, `sent`, `failed`). |
+| `broadcasts/get` | Admin | `{ id }` | `{ broadcast }` with every recipient row (status, error code, detail). |
 
 ## Registration forms
 
@@ -144,13 +145,14 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 
 **Hand-added people** (`extras`) can be:
 - anyone the plugin knows, by DID, handle or `key` (from `broadcasts/audiences`), on either channel;
-- a new email address, on email only;
+- a new email address, on email only (a known person with no address is refused, not silently dropped);
 - a new handle or DID, on DM only.
 
 **Channels:**
 - **Email** goes to the address in the registration's email field. A form marks that field with `settings.emailField` (the `name` of an `email`-type field). If it's unset, the form's first `email` field is used. People without a usable address are left out, and a shared address gets one copy. Invitees who never registered have no address, so use DMs to nudge them.
 - **Bluesky DM** reaches anyone with a DID or a handle, registered or not.
   - A handle invite that isn't pinned yet is resolved to a DID through the sender's PDS when the message goes out. If it doesn't resolve, that recipient fails with `UNRESOLVED_HANDLE`.
+  - One DM per account: if a handle row resolves to an account another row already reached, it's marked `DUPLICATE`.
   - DMs have no subject and a cap of 1000 graphemes.
   - Links become tappable.
   - The recipient must accept DMs from the sender. Otherwise the chat service refuses with `MessagesDisabled` or `NotFollowedBySender`.
@@ -161,11 +163,12 @@ An organizer picks a channel and an audience, can add people by hand, and writes
   - A hard failure (a bad address, a refused DM) marks that row `failed`, and the run continues.
   - The first **retryable** failure (rate limit, a provider or PDS outage, an expired token) stops the run.
 - `broadcasts/retry` resumes from that point. It sends every row that hasn't been sent, including failed ones.
-- A run holds the broadcast for up to 10 minutes, so a double click can't send twice.
+- A run holds a lease on its broadcast and renews it before every send. Retry is refused (409) while another run holds the lease. A run that has died stops blocking Retry 10 minutes after its last heartbeat. A run that has lost its lease stops (`LEASE_LOST`) without touching the next row.
 - A DM broadcast signs in **before** it snapshots, so a wrong app password never leaves a broadcast behind.
 
 **Email providers and failures.** `ctx.email.send()` resolves when the message is delivered and throws when it isn't.
 - By default the plugin treats a thrown error as retryable.
+- No provider at all (or one that disappears mid-run) is `NOT_CONFIGURED`, which also stops the run.
 - A provider can mark a permanent, per-recipient refusal by throwing an error with `retryable: false`, plus an optional string `code`.
 - There is no provider message id, so email rows record `messageId: null`.
 

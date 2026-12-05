@@ -126,7 +126,19 @@ describe("email broadcasts", () => {
 
 		const { broadcasts } = await s.broadcasts.list(s.ctx({}));
 		expect(broadcasts).toHaveLength(1);
-		expect(broadcasts[0]).toMatchObject({ id: res.id, channel: "email", audience: "confirmed", sentBy: "admin", runStartedAt: null, counts: { sent: 2 } });
+		expect(broadcasts[0]).toMatchObject({ id: res.id, channel: "email", audience: "confirmed", sentBy: "admin", runId: null, counts: { sent: 2 } });
+		const { broadcast } = await s.broadcasts.get(s.ctx({ id: res.id }));
+		expect(broadcast.recipients.map((r) => r.email)).toEqual(["alice@example.com", "guest@example.com"]);
+		await expect(s.broadcasts.get(s.ctx({ id: "nope" }))).rejects.toMatchObject({ status: 404 });
+	});
+
+	it("a resubmitted send with the same requestId is a 409, not a second delivery", async () => {
+		const s = setup();
+		await seed(s);
+		const input = { channel: "email", audience: "confirmed", extras: [], subject: "S", body: "B", requestId: "compose-1234" };
+		expect((await s.broadcasts.send(s.ctx(input))).id).toBe("compose-1234");
+		await expect(s.broadcasts.send(s.ctx(input))).rejects.toMatchObject({ status: 409 });
+		expect(s.mail).toHaveLength(1);
 	});
 
 	it("stops at a retryable failure and Retry resumes from there", async () => {
@@ -171,7 +183,7 @@ describe("email broadcasts", () => {
 		});
 		await expect(send({ channel: "email", audience: null, extras: ["new.test", "carol.test"], subject: "S", body: "B" })).rejects.toMatchObject({
 			status: 400,
-			details: { bad: ["new.test"] },
+			details: { bad: ["new.test", "carol.test"] },
 		});
 		expect((await s.broadcasts.list(s.ctx({}))).broadcasts).toEqual([]);
 	});
@@ -211,7 +223,7 @@ describe("DM broadcasts", () => {
 		const session = p.fetch.mock.calls[0]!;
 		expect(session[0]).toBe(`${PDS}/xrpc/com.atproto.server.createSession`);
 		expect(JSON.parse(String(session[1]?.body))).toEqual({ identifier: "sender.test", password: "app-pass" });
-		const [view] = (await s.broadcasts.list(s.ctx({}))).broadcasts;
+		const { broadcast: view } = await s.broadcasts.get(s.ctx({ id: res.id }));
 		expect(view).toMatchObject({ subject: "", channel: "dm" });
 		expect(view!.recipients.find((r) => r.key === "handle:carol.test")).toMatchObject({ did: CAROL, status: "sent", messageId: "msg-3" });
 	});
@@ -222,11 +234,35 @@ describe("DM broadcasts", () => {
 		await seed(s);
 		const res = await s.broadcasts.send(s.ctx({ channel: "dm", audience: "invited", extras: [], body: "Hi" }));
 		expect(res.run).toEqual({ sent: 1, failed: 2, stopped: null });
-		const [view] = (await s.broadcasts.list(s.ctx({}))).broadcasts;
+		const { broadcast: view } = await s.broadcasts.get(s.ctx({ id: res.id }));
 		expect(view!.recipients.map((r) => [r.key, r.status, r.errorCode])).toEqual([
 			[ALICE, "sent", null],
 			[BOB, "failed", "MessagesDisabled"],
 			["handle:carol.test", "failed", "UNRESOLVED_HANDLE"],
+		]);
+	});
+
+	it("stops (retryable) when the PDS can't resolve handles right now", async () => {
+		const p = pds();
+		const fetch: Fetch = async (url, init) =>
+			url.includes("resolveHandle") ? new Response("down", { status: 503 }) : p.fetch(url, init);
+		const s = setup({ fetch });
+		await seed(s);
+		const res = await s.broadcasts.send(s.ctx({ channel: "dm", audience: "invited", extras: [], body: "Hi" }));
+		expect(res.run).toEqual({ sent: 2, failed: 0, stopped: "HTTP_503" });
+	});
+
+	it("sends one DM per account when a handle row and a DID extra are the same person", async () => {
+		const p = pds({ handles: { "carol.test": CAROL } });
+		const s = setup({ fetch: p.fetch });
+		await seed(s);
+		const res = await s.broadcasts.send(s.ctx({ channel: "dm", audience: "no_response", extras: [CAROL], body: "Hi" }));
+		expect(p.sent.map((m) => m.convoId)).toEqual([`convo-${CAROL}`]);
+		expect(res.run).toEqual({ sent: 1, failed: 1, stopped: null });
+		const { broadcast } = await s.broadcasts.get(s.ctx({ id: res.id }));
+		expect(broadcast.recipients.map((r) => [r.key, r.status, r.errorCode])).toEqual([
+			["handle:carol.test", "sent", null],
+			[CAROL, "failed", "DUPLICATE"],
 		]);
 	});
 
@@ -273,7 +309,11 @@ describe("broadcasts/retry", () => {
 		});
 		const first = await s.broadcasts.send(s.ctx({ channel: "email", audience: "confirmed", extras: [], subject: "S", body: "B" }));
 		// Simulate a run that is still in progress elsewhere.
-		await s.storage.broadcasts.put(first.id, { ...(await s.storage.broadcasts.get(first.id))!, runStartedAt: new Date("2026-12-05T10:00:00Z").toISOString() });
+		await s.storage.broadcasts.put(first.id, {
+			...(await s.storage.broadcasts.get(first.id))!,
+			runId: "other-run",
+			runHeartbeatAt: new Date("2026-12-05T10:00:00Z").toISOString(),
+		});
 		await expect(s.broadcasts.retry(s.ctx({ id: first.id }))).rejects.toMatchObject({ status: 409 });
 		s.tick(11 * 60 * 1000);
 		expect((await s.broadcasts.retry(s.ctx({ id: first.id }))).run.sent).toBe(1);

@@ -148,6 +148,10 @@ describe("resolveExtras", () => {
 		expect(resolveExtras(["new@example.com"], [], "dm")).toEqual({ ok: false, bad: ["new@example.com"] });
 		expect(resolveExtras(["new.test", "not a thing"], [], "email")).toEqual({ ok: false, bad: ["new.test", "not a thing"] });
 	});
+
+	it("on email, refuses a known person who has no address instead of dropping them silently", () => {
+		expect(resolveExtras(["c.test", A], people(), "email")).toEqual({ ok: false, bad: ["c.test"] });
+	});
 });
 
 describe("audienceCounts", () => {

@@ -52,6 +52,7 @@ describe("plugin wiring", () => {
 			"import",
 			"broadcasts/audiences",
 			"broadcasts/list",
+			"broadcasts/get",
 			"broadcasts/test",
 			"broadcasts/send",
 			"broadcasts/retry",
