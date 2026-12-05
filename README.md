@@ -54,7 +54,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 
 | Route | Who | Input | Returns |
 |---|---|---|---|
-| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration }`. `form` and `registration` are only sent to invited guests and organizers. |
+| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration }`. `form` and `registration` are only sent to organizers and to guests with an invite or a late pass (a late pass alone counts). |
 | `register` | signed-in + invited | `{ answers }` | `{ registration }`. Errors: 400 `{ errors }`, 403 when not invited or the deadline has passed, 404 when no form is active. |
 | `decline` | signed-in + invited | `{}` | `{ registration }`. Declining stays open after the deadline. |
 | `invites/list` | Admin | `{ kind: "allow" \| "latePass" }` | `{ invites }` |
@@ -67,7 +67,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `registrations/list` | Admin | `{ formId? }` | `{ formId, form, registrations, counts }` |
 | `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. Never changes status or agreements. |
 | `registrations/export` | Admin | `{ formId? }` | CSV (a raw response), with a formula-injection guard |
-| `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, notes }` |
+| `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, kept, notes }` |
 
 ## Registration forms
 
@@ -123,7 +123,7 @@ Registration columns map 1:1 to answer names, so the target form should use thes
 Other mapping rules:
 - `waiver_version` and `coc_version` become the `waiver` and `coc` agreements.
 - An unknown status is imported as `declined`.
-- Importing the same data twice is safe; rows are overwritten in place.
+- Import only inserts. A row that already exists is kept as it is, so running the import again can't roll back a registration a guest has edited since, or unpin a handle invite that matched on sign-in. The counts are rows written; `kept` is how many already existed.
 
 ## Development
 

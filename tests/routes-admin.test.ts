@@ -119,7 +119,7 @@ describe("import", () => {
 		const res = await s.admin.importData(
 			s.ctx({ formId: id, allowlist: [{ handle: "alice.example", did: ALICE }], latePasses: [], registrations: [] }),
 		);
-		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, notes: [] });
+		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, kept: 0, notes: [] });
 	});
 
 	it("404s an unknown form", async () => {

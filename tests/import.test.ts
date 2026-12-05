@@ -58,6 +58,7 @@ describe("importBuildtreat", () => {
 			invites: 2,
 			latePasses: 1,
 			registrations: 2,
+			kept: 0,
 			notes: [`${B}: dietary was not a JSON array; imported as empty`, `${B}: unknown status "pending" imported as declined`],
 		});
 		expect(await s.invites.get(inviteId("allow", "a.test"))).toEqual({ kind: "allow", handle: "a.test", did: A, createdAt: "now" });
@@ -107,9 +108,25 @@ describe("importBuildtreat", () => {
 		const s = setup();
 		await importBuildtreat(s, input(), "now");
 		const again = await importBuildtreat(s, input(), "now");
-		expect(again.registrations).toBe(2);
+		expect(again).toMatchObject({ invites: 0, latePasses: 0, registrations: 0, kept: 5 });
 		expect(await s.invites.count()).toBe(3);
 		expect(await s.registrations.count()).toBe(2);
+	});
+
+	it("never overwrites rows that already exist", async () => {
+		const s = setup();
+		await importBuildtreat(s, input(), "now");
+		// Since the first import: a guest edited their registration and a
+		// handle invite got pinned on sign-in.
+		const edited = { ...(await s.registrations.get(A))!, status: "declined" as const, updatedAt: "later" };
+		await s.registrations.put(A, edited);
+		const C = "did:plc:cccccccccccccccccccccccc";
+		await s.invites.put(inviteId("allow", "c.test"), { kind: "allow", handle: "c.test", did: C, createdAt: "now" });
+
+		const again = await importBuildtreat(s, input(), "now");
+		expect(again.kept).toBe(5);
+		expect(await s.registrations.get(A)).toEqual(edited);
+		expect(await s.invites.get(inviteId("allow", "c.test"))).toMatchObject({ did: C });
 	});
 
 	it("skips rows without a valid DID", async () => {

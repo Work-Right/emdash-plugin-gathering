@@ -104,11 +104,29 @@ function toRegistration(
 	};
 }
 
+/** Insert rows whose id is free; an existing row is never overwritten. */
+async function insertNew<T>(
+	coll: StorageCollection<T>,
+	rows: Array<{ id: string; data: T }>,
+): Promise<{ added: number; kept: number }> {
+	let added = 0;
+	for (const { id, data } of rows) {
+		if ((await coll.compareAndSet(id, null, data)).applied) added++;
+	}
+	return { added, kept: rows.length - added };
+}
+
+/**
+ * Insert-only: a row whose id already exists is kept as is, so re-running an
+ * import can't roll back a registration a guest has edited since, or unpin
+ * a handle invite that matched on sign-in. Counts are rows written; `kept`
+ * is how many already existed.
+ */
 export async function importBuildtreat(
 	storage: { invites: StorageCollection<Invite>; registrations: StorageCollection<Registration> },
 	input: BuildtreatExport,
 	now: string,
-): Promise<{ invites: number; latePasses: number; registrations: number; notes: string[] }> {
+): Promise<{ invites: number; latePasses: number; registrations: number; kept: number; notes: string[] }> {
 	const notes: string[] = [];
 	const invite = (kind: Invite["kind"], handle: string, did: string | null, createdAt: string) => {
 		const h = normalizeHandle(handle);
@@ -119,7 +137,6 @@ export async function importBuildtreat(
 	const late = input.latePasses
 		.filter((r) => r.handle.trim())
 		.map((r) => invite("latePass", r.handle, r.did, r.granted_at || now));
-	await storage.invites.putMany([...allow, ...late]);
 
 	const regs: Array<{ id: string; data: Registration }> = [];
 	for (const row of input.registrations) {
@@ -130,7 +147,15 @@ export async function importBuildtreat(
 		}
 		regs.push({ id: did, data: toRegistration(row, did, input.formId, notes) });
 	}
-	await storage.registrations.putMany(regs);
 
-	return { invites: allow.length, latePasses: late.length, registrations: regs.length, notes };
+	const a = await insertNew(storage.invites, allow);
+	const l = await insertNew(storage.invites, late);
+	const r = await insertNew(storage.registrations, regs);
+	return {
+		invites: a.added,
+		latePasses: l.added,
+		registrations: r.added,
+		kept: a.kept + l.kept + r.kept,
+		notes,
+	};
 }
