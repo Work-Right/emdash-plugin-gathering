@@ -71,16 +71,14 @@ describe("validateAnswers rules", () => {
 			validateAnswers(def, { e: "a@b.co", u: "https://example.com", d: "2026-12-04", s: "a" }).errors,
 		).toEqual({});
 	});
-	it("applies length, range and pattern rules with a custom message", () => {
+	it("applies length and range rules", () => {
 		const def = form([
 			field({ name: "t", type: "text", validation: { minLength: 3, maxLength: 5 } }),
 			field({ name: "n", type: "number", validation: { min: 1, max: 10 } }),
-			field({ name: "p", type: "tel", validation: { pattern: "^\\+?[0-9 ]+$", patternMessage: "Digits only." } }),
 		]);
-		expect(validateAnswers(def, { t: "ab", n: "11", p: "call me" }).errors).toEqual({
+		expect(validateAnswers(def, { t: "ab", n: "11" }).errors).toEqual({
 			t: "Use at least 3 characters.",
 			n: "Use a number no more than 10.",
-			p: "Digits only.",
 		});
 		expect(validateAnswers(def, { t: "abcdef", n: "0" }).errors).toEqual({
 			t: "Use at most 5 characters.",

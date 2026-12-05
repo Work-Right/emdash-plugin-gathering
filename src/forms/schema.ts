@@ -1,7 +1,6 @@
 import { z } from "astro/zod";
 import { PluginRouteError } from "emdash";
 
-import { unsafePatternReason } from "./safe-pattern.js";
 import { FIELD_TYPES, type FormDefinition } from "./types.js";
 
 export const MAX_PAGES = 20;
@@ -21,28 +20,14 @@ const conditionSchema = z.object({
 	value: z.string().max(200).optional(),
 });
 
-const validationSchema = z.object({
+// No `pattern` rule (unlike plugin-forms): organizer-written regexes would
+// run on visitor input in the site worker, and no heuristic reliably rules
+// out catastrophic backtracking. Strict object: a posted `pattern` is a 400.
+const validationSchema = z.strictObject({
 	minLength: z.number().int().min(0).max(20_000).optional(),
 	maxLength: z.number().int().min(1).max(20_000).optional(),
 	min: z.number().finite().optional(),
 	max: z.number().finite().optional(),
-	pattern: z
-		.string()
-		.max(200, "Validation pattern is limited to 200 characters.")
-		.refine((p) => {
-			try {
-				new RegExp(p);
-				return true;
-			} catch {
-				return false;
-			}
-		}, "Validation pattern is not a valid regular expression.")
-		.superRefine((p, ctx) => {
-			const reason = unsafePatternReason(p);
-			if (reason) ctx.addIssue({ code: "custom", message: reason });
-		})
-		.optional(),
-	patternMessage: z.string().max(200).optional(),
 });
 
 const fieldSchema = z

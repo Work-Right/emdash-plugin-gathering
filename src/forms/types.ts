@@ -6,6 +6,8 @@
  *   (waiver, code of conduct).
  * - `heading`: display-only, no answer.
  * - `file` is not supported; registrations take no uploads.
+ * - no `validation.pattern`: organizer regexes would run on visitor input
+ *   (ReDoS), so only type, length and range rules exist.
  */
 
 export type FieldType =
@@ -58,8 +60,6 @@ export interface FieldValidation {
 	maxLength?: number;
 	min?: number;
 	max?: number;
-	pattern?: string;
-	patternMessage?: string;
 }
 
 export interface AgreementDoc {

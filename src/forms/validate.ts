@@ -73,7 +73,6 @@ function check(field: FormField, value: AnswerValue): string | null {
 		}
 		if (v?.minLength !== undefined && value.length < v.minLength) return `Use at least ${v.minLength} characters.`;
 		if (v?.maxLength !== undefined && value.length > v.maxLength) return `Use at most ${v.maxLength} characters.`;
-		if (v?.pattern && !new RegExp(v.pattern).test(value)) return v.patternMessage ?? "Check the format.";
 	}
 	if (typeof value === "number") {
 		if (v?.min !== undefined && value < v.min) return `Use a number of at least ${v.min}.`;
