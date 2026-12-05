@@ -172,6 +172,16 @@ describe('sendDm', () => {
 		expect(net).toMatchObject({ ok: false, code: 'NETWORK', retryable: true });
 	});
 
+	it('a 2xx from sendMessage counts as sent even without a readable id (no resend)', async () => {
+		for (const reply of [new Response('not json', { status: 200 }), jsonResponse(200, {})]) {
+			const fetchFn = vi.fn().mockResolvedValueOnce(jsonResponse(200, { convo: { id: 'c' } })).mockResolvedValueOnce(reply);
+			expect(await sendDm(h(fetchFn), SESSION, 'did:plc:t', 'hi')).toEqual({ ok: true, messageId: null });
+		}
+		// Nothing was posted yet when getConvoForMembers answers badly: still retryable.
+		const convo = vi.fn().mockResolvedValueOnce(new Response('not json', { status: 200 }));
+		expect(await sendDm(h(convo), SESSION, 'did:plc:t', 'hi')).toMatchObject({ ok: false, code: 'BAD_RESPONSE', retryable: true });
+	});
+
 	it('fails hard when sendMessage rejects the convo', async () => {
 		const fetchFn = vi
 			.fn()

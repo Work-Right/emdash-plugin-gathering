@@ -168,13 +168,12 @@ async function chatCall(
 		return { ok: false, result: { ok: false, code: "NETWORK", retryable: true, detail: String(e) } };
 	}
 	if (res.ok) {
+		// A 2xx body that isn't JSON comes back as null; callers decide what
+		// that means (for sendMessage, the message was still posted).
 		try {
 			return { ok: true, body: await res.json() };
 		} catch {
-			return {
-				ok: false,
-				result: { ok: false, code: "BAD_RESPONSE", retryable: true, detail: `${nsid} returned non-JSON` },
-			};
+			return { ok: true, body: null };
 		}
 	}
 	const err = await xrpcError(res);
@@ -193,7 +192,7 @@ export async function sendDm(http: HttpLike, session: DmSession, did: string, te
 		query: { members: did },
 	});
 	if (!convo.ok) return convo.result;
-	const convoId = (convo.body as { convo?: { id?: unknown } }).convo?.id;
+	const convoId = (convo.body as { convo?: { id?: unknown } } | null)?.convo?.id;
 	if (typeof convoId !== "string") {
 		return { ok: false, code: "BAD_RESPONSE", retryable: true, detail: "getConvoForMembers returned no convo id" };
 	}
@@ -203,11 +202,10 @@ export async function sendDm(http: HttpLike, session: DmSession, did: string, te
 		body: { convoId, message: { text, ...(facets.length ? { facets } : {}) } },
 	});
 	if (!sent.ok) return sent.result;
-	const id = (sent.body as { id?: unknown }).id;
-	if (typeof id !== "string") {
-		return { ok: false, code: "BAD_RESPONSE", retryable: true, detail: "sendMessage returned no message id" };
-	}
-	return { ok: true, messageId: id };
+	// A 2xx means the DM was posted. Without a readable id it's still sent:
+	// calling it a failure would make Retry post it again.
+	const id = (sent.body as { id?: unknown } | null)?.id;
+	return { ok: true, messageId: typeof id === "string" ? id : null };
 }
 
 // An explicit http(s) URL, or a bare domain on a short list of TLDs. A
