@@ -7,9 +7,28 @@ describe("plugin wiring", () => {
 		expect(gatheringPlugin()).toMatchObject({
 			id: PLUGIN_ID,
 			entrypoint: "@work-right/emdash-plugin-gathering",
-			capabilities: ["network:request"],
-			allowedHosts: ["public.api.bsky.app"],
+			capabilities: ["network:request", "email:send"],
+			allowedHosts: ["public.api.bsky.app", "bsky.social"],
+			settingsSchema: {
+				dmHandle: expect.objectContaining({ type: "string" }),
+				dmAppPassword: expect.objectContaining({ type: "secret" }),
+			},
 		});
+	});
+
+	it("allows the configured DM PDS host, and rejects a bad one", () => {
+		const descriptor = gatheringPlugin({ dmPds: "https://pds.example.com" });
+		expect(descriptor.allowedHosts).toEqual(["public.api.bsky.app", "pds.example.com"]);
+		expect(descriptor.options).toEqual({ dmPds: "https://pds.example.com" });
+		const plugin = createPlugin({ dmPds: "https://pds.example.com" }) as unknown as { allowedHosts: string[] };
+		expect(plugin.allowedHosts).toEqual(["public.api.bsky.app", "pds.example.com"]);
+		expect(() => gatheringPlugin({ dmPds: "http://pds.example.com" })).toThrow(/https/);
+		expect(() => gatheringPlugin({ dmPds: "nope" })).toThrow(/URL/);
+	});
+
+	it("declares the settings schema on the plugin's admin", () => {
+		const plugin = createPlugin() as unknown as { admin: { settingsSchema: Record<string, { type: string }> } };
+		expect(plugin.admin.settingsSchema.dmAppPassword!.type).toBe("secret");
 	});
 
 	it("registers every route; visitor routes need content:read, organizer routes keep the admin default", () => {
@@ -31,6 +50,12 @@ describe("plugin wiring", () => {
 			"registrations/edit",
 			"registrations/export",
 			"import",
+			"broadcasts/audiences",
+			"broadcasts/list",
+			"broadcasts/get",
+			"broadcasts/test",
+			"broadcasts/send",
+			"broadcasts/retry",
 		];
 		expect(Object.keys(plugin.routes).sort()).toEqual([...visitorRoutes, ...adminRoutes].sort());
 		for (const r of visitorRoutes) expect(plugin.routes[r]!.permission).toBe("content:read");

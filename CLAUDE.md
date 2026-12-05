@@ -156,13 +156,19 @@ lives in buildtreat:
   - `gate` (deadline)
   - `csv`
   - `import` (from buildtreat's D1)
+  - `messaging/*` (transports: `email` over `ctx.email`, `bsky-dm` over `ctx.http`, `email-html`)
+  - `broadcasts/*` (`audiences`, pure; `ledger`, the snapshot and the resumable run loop)
 
   All of it runs against EmDash plugin storage, which only queries indexed
   fields and returns at most 100 rows a page.
 - **Routes in `src/routes/`.** `visitor.ts` (`me`, `register`, `decline`)
   declares `permission: "content:read"`, so `ctx.user` is set for signed-in
-  Subscribers. `admin.ts` routes keep EmDash's default `plugins:manage`
-  (Admin). `src/index.ts` wires both into `definePlugin` and exports the
+  Subscribers. `admin.ts` and `broadcasts.ts` routes keep EmDash's default
+  `plugins:manage` (Admin).
+- **Settings and options.** The DM sender's handle and app password are
+  plugin settings (`src/settings.ts`; the password is a `secret` field). The
+  DM PDS is a plugin option, `dmPds`, because its host must be in the static
+  `allowedHosts`. `src/index.ts` wires both into `definePlugin` and exports the
   `gatheringPlugin()` descriptor for `astro.config.mjs`.
 - **Identity is the DID.** `src/identity.ts` `didFromUser()` is the only
   place the plugin learns who the visitor is. It parses Atmosphere Login's
@@ -208,6 +214,10 @@ pnpm typecheck   # tsc --noEmit
   - no route is `public`.
 - **Routes that return `pluginResponse()`** (CSV) must declare
   `response: "raw"`. Without it EmDash wraps the response in JSON.
+- **Broadcast sends are sequential and resumable.** Keep `runBroadcast`
+  callback-driven (no storage, no network) and keep the "stop at the
+  first retryable failure" rule: Retry depends on it. Email errors from
+  `ctx.email` are retryable unless the provider sets `retryable: false`.
 - **No regex validation in forms.** Organizer-written patterns would run on
   guest input in the site Worker (ReDoS). Don't bring `pattern` back.
 - **Upstream EmDash contributions go through Bryan.** EmDash's AI policy
@@ -231,6 +241,15 @@ To capture a new decision: `/decision` (slash command).
 
 - Astro's `dev` server runs as a **daemon**, so `pkill` doesn't stop it.
   Use `pnpm exec astro dev stop`, or you'll keep testing stale code.
+- After re-running `pnpm add file:…` in a scratch site, the dev server can
+  keep serving the **old** plugin code from Vite's prebundle cache, even
+  across `astro dev stop`/start. Delete `node_modules/.vite` and start with
+  `astro dev --force`.
+- A fresh scratch site refuses `/_emdash/api/auth/dev-bypass` with
+  `SETUP_REQUIRED` until you call `/_emdash/api/setup/dev-bypass?content=0`.
+- Set plugin settings (including secrets) with
+  `PUT /_emdash/api/admin/plugins/<id>/settings` and `{ "values": { … } }`.
+  The site's `.env` already holds an `EMDASH_ENCRYPTION_KEY`.
 - In a scratch EmDash site, signing in a second user with a copied cookie
   jar regenerates the session and logs the first user out. Keep a separate
   jar per user.

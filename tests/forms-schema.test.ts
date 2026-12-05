@@ -123,3 +123,21 @@ describe("visibleFields", () => {
 		expect(names({ travel: "fly", flight_needed: "yes", flight_seat: "12A" })).toEqual(["travel", "flight_needed", "flight_seat"]);
 	});
 });
+
+describe("settings.emailField", () => {
+	const withEmail = (emailField: unknown) =>
+		form([field({ name: "name", type: "text" }), field({ name: "contact", type: "email" })], {
+			settings: { ...valid.settings, emailField } as FormDefinition["settings"],
+		});
+
+	it("accepts a field of type email, or none", () => {
+		expect(parseFormDefinition(withEmail("contact")).settings.emailField).toBe("contact");
+		expect(parseFormDefinition(withEmail(null)).settings.emailField).toBeNull();
+		expect(parseFormDefinition(valid).settings.emailField).toBeUndefined();
+	});
+
+	it("rejects a field that isn't an email field or doesn't exist", () => {
+		rejects(withEmail("name"), /email field/i);
+		rejects(withEmail("nope"), /email field/i);
+	});
+});

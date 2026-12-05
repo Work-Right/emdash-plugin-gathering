@@ -1,6 +1,6 @@
 import type { KVAccess, StorageCollection } from "emdash";
 
-import type { Invite, Registration, StoredForm } from "../src/storage.js";
+import type { Broadcast, BroadcastRecipient, Invite, Registration, StoredForm } from "../src/storage.js";
 import { createFakeCollection } from "./fake-storage.js";
 
 /** Map-backed KV covering the subset of KVAccess the plugin uses. */
@@ -23,6 +23,8 @@ export interface FakeStorage {
 	invites: StorageCollection<Invite>;
 	forms: StorageCollection<StoredForm>;
 	registrations: StorageCollection<Registration>;
+	broadcasts: StorageCollection<Broadcast>;
+	broadcastRecipients: StorageCollection<BroadcastRecipient>;
 }
 
 export function fakeStorage(): FakeStorage {
@@ -30,6 +32,8 @@ export function fakeStorage(): FakeStorage {
 		invites: createFakeCollection<Invite>(),
 		forms: createFakeCollection<StoredForm>({ uniqueIndexes: ["slug"] }),
 		registrations: createFakeCollection<Registration>(),
+		broadcasts: createFakeCollection<Broadcast>(),
+		broadcastRecipients: createFakeCollection<BroadcastRecipient>(),
 	};
 }
 
@@ -48,8 +52,15 @@ export function fakeCtx(opts: {
 	user?: { id: string; email: string; name: string | null; role: number; createdAt: string } | null;
 	input?: unknown;
 	handles?: Record<string, string>;
+	/** ctx.email; omitted means no `email:send` capability or no provider. */
+	email?: { send(message: unknown): Promise<void> };
+	/** Plugin settings by key (ctx.settings). */
+	settings?: Record<string, unknown>;
+	/** Handles every non-appview request (e.g. the DM sender's PDS). */
+	fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }) {
 	const handles = opts.handles ?? {};
+	const settings = opts.settings ?? {};
 	return {
 		plugin: { id: "gathering", version: "test" },
 		storage: opts.storage,
@@ -58,8 +69,18 @@ export function fakeCtx(opts: {
 		input: opts.input,
 		request: new Request("https://site.test/_emdash/api/plugins/gathering/test"),
 		log: { debug() {}, info() {}, warn() {}, error() {} },
+		email: opts.email,
+		settings: {
+			async get(key: string) {
+				return key in settings ? settings[key] : null;
+			},
+		},
 		http: {
-			async fetch(url: string) {
+			async fetch(url: string, init?: RequestInit) {
+				if (new URL(url).hostname !== "public.api.bsky.app") {
+					if (!opts.fetch) throw new Error(`unexpected fetch ${url}`);
+					return opts.fetch(url, init);
+				}
 				const actor = new URL(url).searchParams.get("actor") ?? "";
 				const handle = handles[actor];
 				return handle

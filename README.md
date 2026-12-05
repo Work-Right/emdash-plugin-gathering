@@ -1,15 +1,15 @@
 # emdash-plugin-gathering
 
-Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account. Organizers keep an invite list, build the registration form, and export the registrations.
+Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account. Organizers keep an invite list, build the registration form, export the registrations, and message guests by email or Bluesky DM.
 
 It's a **native** EmDash plugin (in-process). Sandboxed plugins can't see who the visitor is on routes visitors call, and this plugin needs to.
 
-Status: **0.1, Phase 1.**
+Status: **0.2, Phase 2.**
 
 | Area | Status |
 |---|---|
 | Invites, late passes, registration form engine, registrations, CSV export, buildtreat import | Done |
-| Broadcasts (email and Bluesky DM) | Not yet |
+| Broadcasts (email and Bluesky DM) | Done |
 | Tier-gated sections and photos | Not yet |
 | React admin pages | Not yet |
 
@@ -19,18 +19,30 @@ Status: **0.1, Phase 1.**
 // astro.config.mjs
 import { gatheringPlugin } from "@work-right/emdash-plugin-gathering";
 import { atproto } from "@emdash-cms/auth-atproto";
+import { comailEmail } from "@work-right/emdash-plugin-comail";
 
 export default defineConfig({
 	integrations: [
 		emdash({
 			authProviders: [atproto({ allowedDIDs: ["did:plc:…", "did:plc:…"] })],
-			plugins: [gatheringPlugin()],
+			plugins: [
+				gatheringPlugin(), // or gatheringPlugin({ dmPds: "https://your.pds.example" })
+				comailEmail({ from: "events@example.com" }), // any EmDash email provider works
+			],
 		}),
 	],
 });
 ```
 
-Capabilities: `network:request`, for `public.api.bsky.app` only. The plugin uses it to look up the handle the appview has verified for a DID.
+Capabilities:
+- `network:request`, for two hosts:
+  - `public.api.bsky.app`, to look up the handle the appview has verified for a DID;
+  - the DM sender's PDS (`dmPds`, default `https://bsky.social`), for Bluesky DMs.
+- `email:send`, for email broadcasts through `ctx.email`. The plugin doesn't care which transport sends the mail; it uses whichever email provider the site has active. [`@work-right/emdash-plugin-comail`](https://github.com/Work-Right/emdash-plugin-comail) is one option.
+
+Settings (Admin → Plugins → gathering):
+- `dmHandle`: the handle broadcast DMs are sent from.
+- `dmAppPassword`: a secret, encrypted with `EMDASH_ENCRYPTION_KEY`. Create it on that account with **"Allow access to your direct messages"** checked.
 
 ## Identity model
 
@@ -68,6 +80,12 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. A patch: answers left out keep their stored values, and `""` or `null` clears one. Never changes status or agreements. On a declined registration, required fields may stay empty (only answers given are checked). |
 | `registrations/export` | Admin | `{ formId? }` | CSV (a raw response), with a formula-injection guard |
 | `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, kept, notes }` |
+| `broadcasts/audiences` | Admin | — | `{ people, audiences, channels: { email, dm } }`. `audiences` gives per-channel recipient counts. `channels` says which channels can send right now. |
+| `broadcasts/send` | Admin | `{ channel: "email" \| "dm", audience \| null, extras: string[], subject?, body, requestId? }` | `{ id, run: { sent, failed, stopped }, message }`. `requestId` is an idempotency key: make one per compose. It becomes the broadcast id, so a double click or resubmit returns 409 instead of sending twice. Errors: 400 (validation, unusable extras in `details.bad`, nobody to send to), 409, 503 when the channel isn't configured, 502 when DM sign-in fails. |
+| `broadcasts/retry` | Admin | `{ id }` | Same as `send`. Errors: 404, 400 when nothing is left to send, 409 while another run holds the broadcast. |
+| `broadcasts/test` | Admin | `{ channel, to, subject?, body }` | `{ message }`. Sends one message to an address or handle and records nothing. |
+| `broadcasts/list` | Admin | — | `{ broadcasts }`: newest first, each with `counts` (`pending`, `sent`, `failed`). |
+| `broadcasts/get` | Admin | `{ id }` | `{ broadcast }` with every recipient row (status, error code, detail). |
 
 ## Registration forms
 
@@ -111,6 +129,63 @@ How saving and answering behave:
 - **Hidden fields are dropped.** A field hidden by its condition is neither required nor stored, and unknown keys are ignored.
 - **One registration per guest.** Registrations are keyed by DID, one per gathering. If you activate a different form, a guest's next confirm or decline moves their registration to it. `registrations/list` and the export show the registrations whose `formId` matches.
 
+## Broadcasts
+
+An organizer picks a channel and an audience, can add people by hand, and writes the message.
+
+**Audiences** come from the invite list and the **active** form's registrations:
+
+| Audience | Who |
+|---|---|
+| `invited` | Everyone with an invite or a late pass |
+| `confirmed` | Confirmed registrations, including people since removed from the invite list |
+| `declined` | Declined registrations |
+| `no_response` | Invited, with no registration on the active form |
+
+`audience: null` sends to the hand-added people only.
+
+**Hand-added people** (`extras`) can be:
+- anyone the plugin knows, by DID, handle or `key` (from `broadcasts/audiences`), on either channel;
+- a new email address, on email only (a known person with no address is refused, not silently dropped);
+- a new handle or DID, on DM only.
+
+**Channels:**
+- **Email** goes to the address in the registration's email field. A form marks that field with `settings.emailField` (the `name` of an `email`-type field). If it's unset, the form's first `email` field is used. People without a usable address are left out, and a shared address gets one copy. Invitees who never registered have no address, so use DMs to nudge them.
+- **Bluesky DM** reaches anyone with a DID or a handle, registered or not.
+  - A handle invite that isn't pinned yet is resolved to a DID through the sender's PDS when the message goes out. If it doesn't resolve, that recipient fails with `UNRESOLVED_HANDLE`.
+  - One DM per account: if a handle row resolves to an account another row already reached, it's marked `DUPLICATE`.
+  - DMs have no subject and a cap of 1000 graphemes.
+  - Links become tappable.
+  - The recipient must accept DMs from the sender. Otherwise the chat service refuses with `MessagesDisabled` or `NotFollowedBySender`.
+
+**Sending:**
+- Recipients are **snapshotted** when the broadcast is created, with one ledger row per recipient.
+- Messages go out **one at a time**:
+  - A hard failure (a bad address, a refused DM) marks that row `failed`, and the run continues.
+  - The first **retryable** failure (rate limit, a provider or PDS outage, an expired token) stops the run.
+- `broadcasts/retry` resumes from that point. It sends every row that hasn't been sent, including failed ones.
+- A run holds a lease on its broadcast and renews it before every send. Retry is refused (409) while another run holds the lease. A run that has died stops blocking Retry 10 minutes after its last heartbeat. A run that has lost its lease stops (`LEASE_LOST`) without touching the next row.
+- A DM broadcast signs in **before** it snapshots, so a wrong app password never leaves a broadcast behind.
+- **One row can't hold up the run forever.** Each row counts its attempts. Its 3rd failed attempt, even a retryable one, marks it `failed` ("gave up after 3 attempts"), and the run moves on. This covers a provider that throws a plain error for an address that will never work. Retry still tries failed rows once each, so a row given up on during an outage goes out once the outage ends.
+- **Delivery is at-least-once.** A row is marked `sent` after the transport accepts the message. If the Worker dies between the two (or a comail call times out after comail took the mail), the row stays pending, and a later Retry sends it again. None of the transports offers a way to dedupe:
+  - EmDash's `EmailMessage` has no idempotency key;
+  - comail's Send API has none;
+  - `chat.bsky.convo.sendMessage` takes only `convoId` and the message.
+
+  So a recipient can, rarely, get a message twice. They never miss one silently.
+
+**Email providers and failures.** `ctx.email.send()` resolves when the message is delivered and throws when it isn't.
+- By default the plugin treats a thrown error as retryable.
+- No provider at all (or one that disappears mid-run) is `NOT_CONFIGURED`, which also stops the run.
+- A provider can mark a permanent, per-recipient refusal by throwing an error with `retryable: false`, plus an optional string `code`.
+- There is no provider message id, so email rows record `messageId: null`.
+
+**HTML.** The body is light markdown:
+- `#`/`##` headings, `-` and `1.` lists, `**bold**`, `_italic_`;
+- `[label](https://…)` links and bare URLs.
+
+It's escaped first and wrapped in a plain layout. The markdown source is also sent as the text part.
+
 ## Importing from buildtreat
 
 `import` takes `{ formId, allowlist, latePasses, registrations }`, built from rows of buildtreat's D1 tables:
@@ -134,7 +209,7 @@ pnpm test       # vitest, against an in-memory StorageCollection that mirrors Em
 pnpm typecheck
 ```
 
-Route handlers are plain functions over `RouteContext`. `createVisitorHandlers({ now })` and `createAdminHandlers({ now })` take a clock so tests can control it.
+Route handlers are plain functions over `RouteContext`. `createVisitorHandlers({ now })`, `createAdminHandlers({ now })` and `createBroadcastHandlers({ now, dmPds })` take a clock so tests can control it.
 
 ## License
 

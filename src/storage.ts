@@ -1,5 +1,6 @@
 import type { StorageCollection } from "emdash";
 
+import type { Audience, Channel, Recipient } from "./broadcasts/audiences.js";
 import type { Answers, FormDefinition } from "./forms/types.js";
 
 /**
@@ -10,6 +11,8 @@ export const STORAGE = {
 	invites: { indexes: ["kind", "did", "handle"] },
 	forms: { indexes: ["status", "updatedAt"], uniqueIndexes: ["slug"] },
 	registrations: { indexes: ["status", "formId", "updatedAt"] },
+	broadcasts: { indexes: ["createdAt", "channel"] },
+	broadcastRecipients: { indexes: ["broadcastId", "status", "order"] },
 };
 
 export type InviteKind = "allow" | "latePass";
@@ -52,6 +55,45 @@ export interface Registration {
 	/** When the current agreements were accepted. */
 	agreedAt: string | null;
 	createdAt: string;
+	updatedAt: string;
+}
+
+/** One organizer message, with its recipients snapshotted at send time. */
+export interface Broadcast {
+	channel: Channel;
+	/** Empty for DMs, which have no subject line. */
+	subject: string;
+	body: string;
+	/** null when the broadcast went to hand-added people only. */
+	audience: Audience | null;
+	/** Extras as the organizer entered them. */
+	extras: string[];
+	/** EmDash user id of the organizer who sent it. */
+	sentBy: string;
+	createdAt: string;
+	recipientCount: number;
+	/** The send or retry run holding the broadcast; null when none does. */
+	runId: string | null;
+	/** Renewed before every send; the lease lapses RUN_LEASE_MS after it. */
+	runHeartbeatAt: string | null;
+}
+
+export type RecipientStatus = "pending" | "sent" | "failed";
+
+/**
+ * One ledger row: what has actually been handed to the transport. Id is
+ * `${broadcastId}:${key}`. A retryable failure stays `pending` with its code.
+ */
+export interface BroadcastRecipient extends Recipient {
+	broadcastId: string;
+	/** Position in the snapshot; runs go in this order. */
+	order: number;
+	status: RecipientStatus;
+	/** Send attempts so far (see ledger MAX_ATTEMPTS). */
+	attempts: number;
+	errorCode: string | null;
+	detail: string | null;
+	messageId: string | null;
 	updatedAt: string;
 }
 
