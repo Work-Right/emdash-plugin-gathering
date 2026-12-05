@@ -38,6 +38,13 @@ describe("broadcastHtml", () => {
 		expect(html).toMatch(/<a href="https:\/\/example.com\/b"[^>]*>https:\/\/example.com\/b<\/a>\./);
 	});
 
+	it("leaves digits in the text alone, with or without links", () => {
+		const html = broadcastHtml("S", "Doors open at 7pm on 3 May. See [the map](https://example.com/0) — 0 or 1 times.");
+		expect(html).toContain("Doors open at 7pm on 3 May.");
+		expect(html).toContain("— 0 or 1 times.");
+		expect(html.match(/<a /g)).toHaveLength(1);
+	});
+
 	it("keeps a balanced paren in a URL and leaves non-http links literal", () => {
 		const html = broadcastHtml("S", "https://en.wikipedia.org/wiki/Foo_(bar) and [x](javascript:alert(1))");
 		expect(html).toContain('href="https://en.wikipedia.org/wiki/Foo_(bar)"');

@@ -66,6 +66,18 @@ describe("createBroadcast", () => {
 		expect(await c.broadcastRecipients.count()).toBe(1);
 	});
 
+	it("rolls the broadcast back when its recipient rows can't be written", async () => {
+		const c = colls();
+		const putMany = c.broadcastRecipients.putMany;
+		c.broadcastRecipients.putMany = async () => {
+			throw new Error("storage unavailable");
+		};
+		await expect(createBroadcast(c, { ...input([rcpt(1)]), id: "req-2" }, T0)).rejects.toThrow("storage unavailable");
+		expect(await getBroadcast(c.broadcasts, "req-2")).toBeNull();
+		c.broadcastRecipients.putMany = putMany;
+		expect(await createBroadcast(c, { ...input([rcpt(1)]), id: "req-2" }, T0)).toMatchObject({ id: "req-2" });
+	});
+
 	it("pages through more than 100 recipients", async () => {
 		const c = colls();
 		const many = Array.from({ length: 130 }, (_, i) => rcpt(i));

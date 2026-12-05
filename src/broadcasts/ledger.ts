@@ -52,24 +52,31 @@ export async function createBroadcast(
 		runHeartbeatAt: at,
 	});
 	if (!created.applied) return null;
-	await c.broadcastRecipients.putMany(
-		recipients.map((r, order) => ({
-			id: rowId(id, r.key),
-			data: {
-				key: r.key,
-				did: r.did,
-				handle: r.handle,
-				email: r.email,
-				broadcastId: id,
-				order,
-				status: "pending",
-				errorCode: null,
-				detail: null,
-				messageId: null,
-				updatedAt: at,
-			},
-		})),
-	);
+	const rows = recipients.map((r, order): { id: string; data: BroadcastRecipient } => ({
+		id: rowId(id, r.key),
+		data: {
+			key: r.key,
+			did: r.did,
+			handle: r.handle,
+			email: r.email,
+			broadcastId: id,
+			order,
+			status: "pending",
+			errorCode: null,
+			detail: null,
+			messageId: null,
+			updatedAt: at,
+		},
+	}));
+	try {
+		await c.broadcastRecipients.putMany(rows);
+	} catch (error) {
+		// Don't leave a broadcast without its rows: it could never be retried,
+		// and its requestId would be spent. Undo, then let the caller see why.
+		await c.broadcastRecipients.deleteMany(rows.map((r) => r.id));
+		await c.broadcasts.delete(id);
+		throw error;
+	}
 	return { id, run };
 }
 
