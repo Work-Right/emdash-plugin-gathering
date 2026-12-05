@@ -30,3 +30,48 @@ export async function verifiedHandleFor(
 		return null;
 	}
 }
+
+export interface AppviewProfile {
+	/** Appview-verified handle, lowercased. */
+	handle: string;
+	displayName?: string;
+	avatar?: string;
+}
+
+const PROFILES_BATCH = 25;
+
+/**
+ * Public profiles for who's-coming cards, from the appview only, in
+ * batches of 25 (`app.bsky.actor.getProfiles`). A DID is included only
+ * when the appview answers for that exact DID with a verified handle (not
+ * `handle.invalid`): a PDS-claimed handle never reaches a card. Failures
+ * leave DIDs out; this never throws.
+ */
+export async function profilesFor(http: HttpLike | undefined, dids: string[]): Promise<Record<string, AppviewProfile>> {
+	const out: Record<string, AppviewProfile> = {};
+	if (!http) return out;
+	for (let i = 0; i < dids.length; i += PROFILES_BATCH) {
+		const batch = dids.slice(i, i + PROFILES_BATCH);
+		const query = batch.map((d) => `actors=${encodeURIComponent(d)}`).join("&");
+		try {
+			const res = await http.fetch(`https://${APPVIEW_HOST}/xrpc/app.bsky.actor.getProfiles?${query}`);
+			if (!res.ok) continue;
+			const body = (await res.json()) as { profiles?: unknown };
+			if (!Array.isArray(body.profiles)) continue;
+			const wanted = new Set(batch);
+			for (const p of body.profiles as Array<Record<string, unknown>>) {
+				if (typeof p?.did !== "string" || !wanted.has(p.did) || typeof p.handle !== "string") continue;
+				const handle = p.handle.toLowerCase();
+				if (handle === "handle.invalid") continue;
+				out[p.did] = {
+					handle,
+					...(typeof p.displayName === "string" ? { displayName: p.displayName } : {}),
+					...(typeof p.avatar === "string" ? { avatar: p.avatar } : {}),
+				};
+			}
+		} catch {
+			// One failed batch only drops its cards.
+		}
+	}
+	return out;
+}
