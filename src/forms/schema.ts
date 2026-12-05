@@ -71,6 +71,7 @@ const settingsSchema = z.object({
 	submitLabel: z.string().trim().min(1).max(60),
 	declineLabel: z.string().trim().min(1).max(60),
 	confirmationMessage: z.string().trim().max(2000),
+	emailField: z.string().regex(NAME_RE).nullable().optional(),
 });
 
 export const formDefinitionSchema = z
@@ -101,6 +102,13 @@ export const formDefinitionSchema = z
 				ctx.addIssue({ code: "custom", message: `Duplicate field name "${f.name}".` });
 			}
 			seen.add(f.name);
+		}
+		const emailField = def.settings.emailField;
+		if (emailField && !fields.some((f) => f.name === emailField && f.type === "email")) {
+			ctx.addIssue({
+				code: "custom",
+				message: `settings.emailField "${emailField}" must name an email field in the form.`,
+			});
 		}
 	});
 

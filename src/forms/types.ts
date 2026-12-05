@@ -98,6 +98,11 @@ export interface FormSettings {
 	submitLabel: string;
 	declineLabel: string;
 	confirmationMessage: string;
+	/**
+	 * `name` of the `email` field that holds the registrant's address, used
+	 * for email broadcasts. Unset: the first `email` field in the form.
+	 */
+	emailField?: string | null;
 }
 
 export interface FormDefinition {
