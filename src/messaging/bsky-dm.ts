@@ -1,0 +1,209 @@
+import type { HttpLike } from "../appview.js";
+import type { SendResult } from "./result.js";
+
+/**
+ * Bluesky DM transport. Signs in to a dedicated sender account with an app
+ * password (created with "Allow access to your direct messages"), then
+ * calls `chat.bsky.convo.*` on its PDS with the `atproto-proxy` header so
+ * the PDS forwards them to the chat service. All requests go through
+ * `ctx.http`, so the PDS host must be in the plugin's `allowedHosts`.
+ * Ported from buildtreat's messaging/bsky-dm.ts.
+ */
+
+export interface DmConfig {
+	/** Handle (or DID) of the sender account. */
+	handle: string;
+	appPassword: string;
+	/** PDS origin, e.g. https://bsky.social. */
+	pds: string;
+}
+
+export interface DmSession {
+	pds: string;
+	did: string;
+	accessJwt: string;
+}
+
+export type DmSessionResult = { ok: true; session: DmSession } | { ok: false; code: string; detail?: string };
+
+export interface LinkFacet {
+	index: { byteStart: number; byteEnd: number };
+	features: Array<{ $type: "app.bsky.richtext.facet#link"; uri: string }>;
+}
+
+/** chat.bsky.convo.sendMessage caps message text at 1000 graphemes. */
+export const DM_MAX_GRAPHEMES = 1000;
+
+const CHAT_PROXY = "did:web:api.bsky.chat#bsky_chat";
+const TIMEOUT_MS = 10_000;
+
+const segmenter =
+	typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+
+/** User-perceived character count, as the chat service enforces its cap. */
+export function graphemeCount(text: string): number {
+	return segmenter ? [...segmenter.segment(text)].length : [...text].length;
+}
+
+interface XrpcError {
+	status: number;
+	error: string;
+	message?: string;
+}
+
+async function xrpcError(res: Response): Promise<XrpcError> {
+	let body: unknown = null;
+	try {
+		body = await res.json();
+	} catch {
+		// Non-JSON body: fall back to the HTTP status.
+	}
+	const parsed = (body ?? {}) as { error?: unknown; message?: unknown };
+	return {
+		status: res.status,
+		error: typeof parsed.error === "string" ? parsed.error : `HTTP_${res.status}`,
+		...(typeof parsed.message === "string" ? { message: parsed.message } : {}),
+	};
+}
+
+/** Sign in once per run; the access token outlasts a broadcast. */
+export async function createDmSession(http: HttpLike | undefined, cfg: DmConfig): Promise<DmSessionResult> {
+	if (!http || !cfg.handle || !cfg.appPassword) return { ok: false, code: "NOT_CONFIGURED" };
+	const pds = cfg.pds.replace(/\/+$/, "");
+	let res: Response;
+	try {
+		res = await http.fetch(`${pds}/xrpc/com.atproto.server.createSession`, {
+			method: "POST",
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ identifier: cfg.handle, password: cfg.appPassword }),
+		});
+	} catch (e) {
+		return { ok: false, code: "NETWORK", detail: String(e) };
+	}
+	if (!res.ok) {
+		const err = await xrpcError(res);
+		return { ok: false, code: err.error, ...(err.message ? { detail: err.message } : {}) };
+	}
+	let body: { did?: unknown; accessJwt?: unknown };
+	try {
+		body = (await res.json()) as typeof body;
+	} catch {
+		return { ok: false, code: "BAD_RESPONSE", detail: "createSession returned non-JSON" };
+	}
+	if (typeof body.did !== "string" || typeof body.accessJwt !== "string") {
+		return { ok: false, code: "BAD_RESPONSE", detail: "createSession returned no token" };
+	}
+	return { ok: true, session: { pds, did: body.did, accessJwt: body.accessJwt } };
+}
+
+/** Handle → DID through the sender's PDS; null when it doesn't resolve. */
+export async function resolveHandle(http: HttpLike, session: DmSession, handle: string): Promise<string | null> {
+	const clean = handle.trim().replace(/^@/, "").toLowerCase();
+	if (!clean) return null;
+	try {
+		const res = await http.fetch(
+			`${session.pds}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(clean)}`,
+			{ signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Authorization: `Bearer ${session.accessJwt}` } },
+		);
+		if (!res.ok) return null;
+		const body = (await res.json()) as { did?: unknown };
+		return typeof body.did === "string" ? body.did : null;
+	} catch {
+		return null;
+	}
+}
+
+async function chatCall(
+	http: HttpLike,
+	session: DmSession,
+	nsid: string,
+	init: { method: "GET"; query: Record<string, string> } | { method: "POST"; body: unknown },
+): Promise<{ ok: true; body: unknown } | { ok: false; result: SendResult }> {
+	const query = init.method === "GET" ? `?${new URLSearchParams(init.query)}` : "";
+	let res: Response;
+	try {
+		res = await http.fetch(`${session.pds}/xrpc/${nsid}${query}`, {
+			method: init.method,
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+			headers: {
+				Authorization: `Bearer ${session.accessJwt}`,
+				"atproto-proxy": CHAT_PROXY,
+				...(init.method === "POST" ? { "Content-Type": "application/json" } : {}),
+			},
+			...(init.method === "POST" ? { body: JSON.stringify(init.body) } : {}),
+		});
+	} catch (e) {
+		return { ok: false, result: { ok: false, code: "NETWORK", retryable: true, detail: String(e) } };
+	}
+	if (res.ok) {
+		try {
+			return { ok: true, body: await res.json() };
+		} catch {
+			return {
+				ok: false,
+				result: { ok: false, code: "BAD_RESPONSE", retryable: true, detail: `${nsid} returned non-JSON` },
+			};
+		}
+	}
+	const err = await xrpcError(res);
+	// 401 is our token, not their inbox: stop so Retry signs in again. Any
+	// other 4xx (MessagesDisabled, NotFollowedBySender, BlockedActor,
+	// RecipientNotFound, ConvoLocked, …) belongs to this recipient and a
+	// later attempt would get the same answer.
+	const retryable = res.status === 401 || res.status === 429 || res.status >= 500;
+	return { ok: false, result: { ok: false, code: err.error, retryable, ...(err.message ? { detail: err.message } : {}) } };
+}
+
+/** Open (or find) the 1:1 convo with `did` and post `text`, links as facets. */
+export async function sendDm(http: HttpLike, session: DmSession, did: string, text: string): Promise<SendResult> {
+	const convo = await chatCall(http, session, "chat.bsky.convo.getConvoForMembers", {
+		method: "GET",
+		query: { members: did },
+	});
+	if (!convo.ok) return convo.result;
+	const convoId = (convo.body as { convo?: { id?: unknown } }).convo?.id;
+	if (typeof convoId !== "string") {
+		return { ok: false, code: "BAD_RESPONSE", retryable: true, detail: "getConvoForMembers returned no convo id" };
+	}
+	const facets = linkFacets(text);
+	const sent = await chatCall(http, session, "chat.bsky.convo.sendMessage", {
+		method: "POST",
+		body: { convoId, message: { text, ...(facets.length ? { facets } : {}) } },
+	});
+	if (!sent.ok) return sent.result;
+	const id = (sent.body as { id?: unknown }).id;
+	if (typeof id !== "string") {
+		return { ok: false, code: "BAD_RESPONSE", retryable: true, detail: "sendMessage returned no message id" };
+	}
+	return { ok: true, messageId: id };
+}
+
+// An explicit http(s) URL, or a bare domain on a short list of TLDs. A
+// false positive turns "v1.2" into a link; a miss only leaves text plain.
+const LINK_RE =
+	/(^|\s|\()((https?:\/\/\S+)|((?:[a-z0-9-]+\.)+(?:at|com|org|net|social|dev|app|io|me|co|us|uk|ca|xyz)(?:\/\S*)?))/gi;
+const TRAILING_PUNCT = /[.,;:!?'"’”]+$/;
+
+/** app.bsky.richtext.facet#link entries for every URL in `text`, byte-indexed. */
+export function linkFacets(text: string): LinkFacet[] {
+	const enc = new TextEncoder();
+	const out: LinkFacet[] = [];
+	for (const m of text.matchAll(LINK_RE)) {
+		const lead = m[1] ?? "";
+		let uri = m[2] ?? "";
+		const start = (m.index ?? 0) + lead.length;
+		// A bare domain must not swallow the domain part of an email.
+		if (!/^https?:\/\//i.test(uri) && start > 0 && text[start - 1] === "@") continue;
+		uri = uri.replace(TRAILING_PUNCT, "");
+		while (uri.endsWith(")") && (uri.match(/\(/g)?.length ?? 0) < (uri.match(/\)/g)?.length ?? 0)) {
+			uri = uri.slice(0, -1);
+		}
+		if (!uri) continue;
+		const byteStart = enc.encode(text.slice(0, start)).length;
+		const byteEnd = byteStart + enc.encode(uri).length;
+		const href = /^https?:\/\//i.test(uri) ? uri : `https://${uri}`;
+		out.push({ index: { byteStart, byteEnd }, features: [{ $type: "app.bsky.richtext.facet#link", uri: href }] });
+	}
+	return out;
+}

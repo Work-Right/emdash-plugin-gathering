@@ -1,5 +1,11 @@
+import type { EmailMessage, PluginContext } from "emdash";
+
 import type { FormDefinition } from "../forms/types.js";
 import type { Registration } from "../storage.js";
+import type { SendResult } from "./result.js";
+
+/** `ctx.email` (present with the `email:send` capability and a configured provider). */
+export type EmailAccess = Pick<NonNullable<PluginContext["email"]>, "send">;
 
 // Deliberately loose and linear: one @, no whitespace, a dot in the domain.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -26,4 +32,30 @@ export function emailOf(form: FormDefinition, registration: Registration): strin
 	if (typeof value !== "string") return null;
 	const trimmed = value.trim();
 	return isEmail(trimmed) ? trimmed : null;
+}
+
+/**
+ * Send one email through EmDash's pipeline (`ctx.email`, `email:send`
+ * capability). The plugin never sees the transport: `send()` resolves on
+ * delivery and throws otherwise, so there is no message id.
+ *
+ * A thrown error is retryable unless the provider sets `retryable: false`
+ * on it (a per-recipient refusal); a string `code` on the error is kept.
+ */
+export async function sendEmail(email: EmailAccess | undefined, message: EmailMessage): Promise<SendResult> {
+	if (!email) return { ok: false, code: "NOT_CONFIGURED", retryable: false };
+	try {
+		await email.send(message);
+		return { ok: true, messageId: null };
+	} catch (error) {
+		const e = (error ?? {}) as { name?: unknown; code?: unknown; retryable?: unknown; message?: unknown };
+		const detail = typeof e.message === "string" ? e.message : String(error);
+		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: false, detail };
+		return {
+			ok: false,
+			code: typeof e.code === "string" && e.code ? e.code : "SEND_FAILED",
+			retryable: e.retryable !== false,
+			detail,
+		};
+	}
 }
