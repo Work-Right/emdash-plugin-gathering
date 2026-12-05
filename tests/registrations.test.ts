@@ -154,6 +154,15 @@ describe("editRegistration (organizer)", () => {
 		});
 	});
 
+	it("patches: answers left out of the edit keep their stored values; an explicit empty value clears", async () => {
+		const c = coll();
+		await confirmRegistration(c, { ...base, raw: { name: "Alice", notes: "vegan", waiver: "on" }, now: "t1" });
+		const res = await editRegistration(c, { did: DID, form, raw: { name: "Alice C" }, now: "t2" });
+		expect(res).toMatchObject({ ok: true, registration: { answers: { name: "Alice C", notes: "vegan" } } });
+		await editRegistration(c, { did: DID, form, raw: { notes: "" }, now: "t3" });
+		expect((await getRegistration(c, DID))!.answers).toEqual({ name: "Alice C", notes: null });
+	});
+
 	it("404s a missing registration", async () => {
 		await expect(editRegistration(coll(), { did: DID, form, raw: {}, now: "t" })).rejects.toMatchObject({ status: 404 });
 	});
