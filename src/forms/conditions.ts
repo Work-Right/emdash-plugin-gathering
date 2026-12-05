@@ -33,17 +33,20 @@ export function allFields(form: FormDefinition): FormField[] {
 }
 
 /**
- * Fields visible for these answers, in form order. A hidden field's answer
- * is treated as absent, so a hidden controller also hides its dependants
- * (conditions only reference earlier fields; the schema enforces that).
+ * Fields visible for these answers, in form order. A field whose controller
+ * is hidden is hidden too, whatever its op: otherwise `neq` and `empty`
+ * would read the hidden controller's absent answer as a match. Conditions
+ * only reference earlier fields (the schema enforces that), so one pass
+ * settles chains.
  */
 export function visibleFields(form: FormDefinition, answers: Answers): FormField[] {
 	const visible: FormField[] = [];
-	const seen: Answers = {};
+	const shown = new Set<string>();
 	for (const field of allFields(form)) {
-		if (!isFieldVisible(field, seen)) continue;
+		if (field.condition && !shown.has(field.condition.field)) continue;
+		if (!isFieldVisible(field, answers)) continue;
 		visible.push(field);
-		seen[field.name] = answers[field.name] ?? null;
+		shown.add(field.name);
 	}
 	return visible;
 }
