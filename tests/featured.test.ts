@@ -68,6 +68,19 @@ describe("setFeatured / shownAttendees / moveFeatured", () => {
 		expect(await moveFeatured(c, B, "up")).toBe(false);
 	});
 
+	it("reordering renumbers every shown card, so a declined one can't tie on return", async () => {
+		const c = await setup();
+		await c.registrations.put(C, reg(C, "confirmed", "Cy"));
+		for (const d of [A, B, C]) await setFeatured(c, d, { shown: true }, "t");
+		await c.registrations.put(B, reg(B, "declined", "Bo"));
+		expect(await moveFeatured(c, C, "up")).toBe(true);
+		const positions = (await Promise.all([A, B, C].map((d) => c.featured.get(d)))).map((f) => f!.position);
+		expect(new Set(positions).size).toBe(3);
+		await c.registrations.put(B, reg(B, "confirmed", "Bo"));
+		// C swapped places with A; B kept its slot between them.
+		expect((await shownAttendees(c)).map((a) => a.did)).toEqual([C, B, A]);
+	});
+
 	it("a later decline drops the card without touching the curation", async () => {
 		const c = await setup();
 		await setFeatured(c, A, { shown: true }, "t");

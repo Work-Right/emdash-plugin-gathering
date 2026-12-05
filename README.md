@@ -231,7 +231,7 @@ Uploads are checked server-side:
 - the format comes from the file's signature (JPEG, PNG or WebP), never a client header;
 - metadata (EXIF/GPS, XMP, IPTC, comments, text chunks, trailing data) is stripped to an allowlist of structural parts before storage;
 - the dimensions are read from the stripped bytes;
-- animated images are refused.
+- animated images (APNG, animated WebP) are refused.
 
 The stripping and sizing are buildtreat's `strip-metadata.ts` and `image-size.ts`, unchanged.
 
@@ -244,7 +244,7 @@ img.src = URL.createObjectURL(await res.blob());
 
 EmDash also sets `cache-control: private, no-store` on private routes, whatever the plugin sends, so browsers don't cache photos.
 
-**Updates** are sections with `kind: "update"` and a `publishedAt` date (`YYYY-MM-DD`). They're listed newest first and kept out of the page order.
+**Updates** are sections with `kind: "update"` and a `publishedAt` date (`YYYY-MM-DD`). They're listed newest first and kept out of the page order. They don't take photos. Saving an existing entry without `kind` keeps its kind and date.
 
 ## Who's coming
 
@@ -260,7 +260,7 @@ Each card carries only two things:
 
 It never includes anything from the registration. Anyone without an appview-verified handle gets no card.
 
-`attendees` is the plugin's only public route. Who's coming is public at every tier, and EmDash gives public routes no `ctx.user` (verified), so a public route can't tier-check anyway.
+`attendees` is the plugin's only public route. Who's coming is public at every tier, and EmDash gives public routes no `ctx.user` (verified), so a public route can't tier-check anyway. The hydrated list is cached in plugin KV for 5 minutes (curation changes clear it), the response carries `cache-control: public, max-age=60`, and the list is capped at 200 cards.
 
 ## Importing from buildtreat
 

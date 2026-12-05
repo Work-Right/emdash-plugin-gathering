@@ -132,7 +132,7 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 			"featured/move": { input: siteInputs.featuredMove, handler: site.featuredMove },
 			// The one public route: who's coming is public at every tier. It returns
 			// only curated, still-confirmed cards with appview-verified profiles.
-			attendees: { public: true, handler: site.attendees },
+			attendees: { public: true, cacheControl: "public, max-age=60", handler: site.attendees },
 		},
 	});
 }

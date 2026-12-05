@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canSee, pageTier } from "../src/site/tier.js";
+import { canSee, canSeePhoto, pageTier } from "../src/site/tier.js";
 import {
 	BODY_MAX,
 	deleteSectionRow,
@@ -28,6 +28,13 @@ describe("canSee / pageTier", () => {
 		expect([canSee("public", "public"), canSee("public", "invited"), canSee("public", "hidden")]).toEqual([true, false, false]);
 		expect([canSee("invited", "public"), canSee("invited", "invited"), canSee("invited", "hidden")]).toEqual([true, true, false]);
 		expect([canSee("organizer", "public"), canSee("organizer", "invited"), canSee("organizer", "hidden")]).toEqual([true, true, true]);
+	});
+	it("an uncaptioned photo is organizer-only, on top of its section's visibility", () => {
+		expect(canSeePhoto("invited", "invited", "A view")).toBe(true);
+		expect(canSeePhoto("invited", "invited", "")).toBe(false);
+		expect(canSeePhoto("organizer", "invited", "")).toBe(true);
+		expect(canSeePhoto("invited", "hidden", "A view")).toBe(false);
+		expect(canSeePhoto("public", "invited", "A view")).toBe(false);
 	});
 	it("the page view never shows hidden content, even to organizers", () => {
 		expect(pageTier("organizer")).toBe("invited");

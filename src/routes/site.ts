@@ -7,6 +7,7 @@ import { didFromUser, EDITOR_ROLE, type Tier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { type PhotoBucket, bucketFromEnv, DEFAULT_PHOTOS_BINDING } from "../site/bucket.js";
 import {
+	type AttendeeCard,
 	BLURB_MAX,
 	consoleAttendees,
 	hydrateAttendees,
@@ -26,7 +27,7 @@ import {
 	setPhotoAlt,
 } from "../site/photos.js";
 import { getSection, listSections, listUpdates, moveSection, saveSection, type SectionRow, validateSection } from "../site/sections.js";
-import { canSee, pageTier } from "../site/tier.js";
+import { canSee, canSeePhoto, pageTier } from "../site/tier.js";
 import type { Featured, Invite, Photo, Registration, Section } from "../storage.js";
 
 const id = z.string().min(1).max(100);
@@ -103,6 +104,16 @@ const sectionView = ({ id, section }: SectionRow) => ({
 	publishedAt: section.publishedAt,
 });
 
+/**
+ * `attendees` is public and unauthenticated, so every hit would otherwise
+ * read storage and call the appview. The hydrated list is cached in plugin
+ * KV (the route also sends a short public Cache-Control). Curation changes
+ * clear the KV copy; profile changes show up within the TTL.
+ */
+const ATTENDEES_CACHE_KEY = "cache:attendees";
+const ATTENDEES_CACHE_MS = 5 * 60 * 1000;
+const ATTENDEES_MAX = 200;
+
 const notFound = () => pluginResponse({ status: 404, body: { kind: "text", value: "Not found" } });
 
 /**
@@ -136,8 +147,9 @@ export function createSiteHandlers(
 				tier,
 				sections: sections.map((s) => ({
 					...sectionView(s),
-					// Uncaptioned photos stay with Editors until they get alt text.
-					photos: (photos.get(s.id) ?? []).filter((p) => p.photo.alt).map(photoView),
+					photos: (photos.get(s.id) ?? [])
+						.filter((p) => canSeePhoto(tier, s.section.visibility, p.photo.alt))
+						.map(photoView),
 				})),
 				updates: updates.map(sectionView),
 			};
@@ -152,10 +164,11 @@ export function createSiteHandlers(
 		async photosFile(ctx: RouteContext) {
 			const input = siteInputs.photosFile.parse(ctx.input ?? {});
 			if (!PHOTO_ID_RE.test(input.id)) return notFound();
-			const bucket = await getBucket();
-			if (!bucket) return pluginResponse({ status: 503, body: { kind: "text", value: "Photo storage isn't set up yet." } });
+			// Visibility first: a photo the viewer can't see is a 404 in every state.
 			const photo = await photoForViewer(collections(ctx), input.id, await siteTier(ctx));
 			if (!photo) return notFound();
+			const bucket = await getBucket();
+			if (!bucket) return pluginResponse({ status: 503, body: { kind: "text", value: "Photo storage isn't set up yet." } });
 			const object = await bucket.get(input.id);
 			if (!object) return notFound();
 			return pluginResponse({
@@ -172,19 +185,26 @@ export function createSiteHandlers(
 		/** Editor: every section and update, hidden ones included, with revisions and every photo. */
 		async sectionsList(ctx: RouteContext) {
 			const c = collections(ctx);
-			const all = [...(await listSections(c.sections)), ...(await listUpdates(c.sections))];
+			const listed = [...(await listSections(c.sections)), ...(await listUpdates(c.sections))];
+			// Data and revision from the same read, so a save can't pair old text with a newer revision.
+			const all = (
+				await Promise.all(
+					listed.map(async ({ id }) => {
+						const v = await getSection(c.sections, id);
+						return v ? { id, section: v.section, revision: v.revision } : null;
+					}),
+				)
+			).filter((r) => r !== null);
 			const photos = await photosFor(c.photos, all.map((s) => s.id));
-			const views = await Promise.all(
-				all.map(async (s) => ({
-					...sectionView(s),
-					visibility: s.section.visibility,
-					position: s.section.position,
-					updatedAt: s.section.updatedAt,
-					updatedBy: s.section.updatedBy,
-					revision: (await getSection(c.sections, s.id))?.revision ?? null,
-					photos: (photos.get(s.id) ?? []).map(photoView),
-				})),
-			);
+			const views = all.map((s) => ({
+				...sectionView(s),
+				visibility: s.section.visibility,
+				position: s.section.position,
+				updatedAt: s.section.updatedAt,
+				updatedBy: s.section.updatedBy,
+				revision: s.revision,
+				photos: (photos.get(s.id) ?? []).map(photoView),
+			}));
 			return {
 				sections: views.filter((v) => v.kind === "section"),
 				updates: views.filter((v) => v.kind === "update"),
@@ -193,7 +213,19 @@ export function createSiteHandlers(
 
 		async sectionsSave(ctx: RouteContext) {
 			const input = siteInputs.sectionsSave.parse(ctx.input);
-			const checked = validateSection(input);
+			// Editing without `kind` keeps what the entry is (and an update's date).
+			let raw: Record<string, unknown> = input;
+			if (input.id !== null && input.kind === undefined) {
+				const current = await getSection(collections(ctx).sections, input.id);
+				if (current) {
+					raw = {
+						...input,
+						kind: current.section.kind,
+						publishedAt: input.publishedAt ?? current.section.publishedAt,
+					};
+				}
+			}
+			const checked = validateSection(raw);
 			if (!checked.ok) throw PluginRouteError.badRequest(checked.error);
 			return saveSection(collections(ctx).sections, input.id, checked.value, ctx.user?.id ?? "unknown", now(), input.revision);
 		},
@@ -253,6 +285,7 @@ export function createSiteHandlers(
 		},
 
 		async featuredSet(ctx: RouteContext) {
+			await ctx.kv.delete(ATTENDEES_CACHE_KEY);
 			const input = siteInputs.featuredSet.parse(ctx.input);
 			const patch = {
 				...(input.shown !== undefined ? { shown: input.shown } : {}),
@@ -265,6 +298,7 @@ export function createSiteHandlers(
 
 		async featuredMove(ctx: RouteContext) {
 			const input = siteInputs.featuredMove.parse(ctx.input);
+			await ctx.kv.delete(ATTENDEES_CACHE_KEY);
 			return { moved: await moveFeatured(collections(ctx), input.did, input.direction) };
 		},
 
@@ -273,9 +307,13 @@ export function createSiteHandlers(
 		 * appview-verified profile, and only their profile and blurb.
 		 */
 		async attendees(ctx: RouteContext) {
-			const rows = await shownAttendees(collections(ctx));
-			const profiles = await profilesFor(ctx.http, rows.map((r) => r.did));
-			return { attendees: hydrateAttendees(rows, profiles) };
+			const cached = await ctx.kv.get<{ at: number; attendees: AttendeeCard[] }>(ATTENDEES_CACHE_KEY);
+			const at = Date.parse(now());
+			if (cached && at - cached.at >= 0 && at - cached.at < ATTENDEES_CACHE_MS) return { attendees: cached.attendees };
+			const rows = (await shownAttendees(collections(ctx))).slice(0, ATTENDEES_MAX);
+			const attendees = hydrateAttendees(rows, await profilesFor(ctx.http, rows.map((r) => r.did)));
+			await ctx.kv.set(ATTENDEES_CACHE_KEY, { at, attendees });
+			return { attendees };
 		},
 	};
 }

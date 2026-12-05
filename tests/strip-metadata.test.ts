@@ -206,3 +206,18 @@ describe('stripMetadata — WebP', () => {
 		expect(stripMetadata(riff(), 'image/webp')).toBeNull();
 	});
 });
+
+describe('animated PNG', () => {
+	it('is refused like animated WebP', () => {
+		const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+		const chunk = (type: string, data: number[]) => [0, 0, 0, data.length, ...[...type].map((c) => c.charCodeAt(0)), ...data, 0, 0, 0, 0];
+		const apng = new Uint8Array([
+			...sig,
+			...chunk('IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]),
+			...chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]),
+			...chunk('IDAT', [0]),
+			...chunk('IEND', [])
+		]);
+		expect(stripReason(apng, 'image/png')).toEqual({ reason: 'animated' });
+	});
+});

@@ -98,16 +98,22 @@ export async function shownAttendees(c: FeaturedCollections): Promise<Array<{ di
 	return shown.filter((s) => isConfirmed(regs.get(s.id) ?? null)).map((s) => ({ did: s.id, blurb: s.data.blurb }));
 }
 
-/** Swap with the neighbour in the shown list, then renumber it 1..n. */
+/**
+ * Swap with the neighbour in the public list, then renumber every shown
+ * card 1..n (including ones whose registrant declined since), so a card
+ * that comes back never ties with another.
+ */
 export async function moveFeatured(c: FeaturedCollections, did: string, direction: "up" | "down"): Promise<boolean> {
 	const list = await shownAttendees(c);
 	const i = list.findIndex((a) => a.did === did);
 	const j = direction === "up" ? i - 1 : i + 1;
 	if (i < 0 || j < 0 || j >= list.length) return false;
-	const order = [...list];
-	[order[i], order[j]] = [order[j]!, order[i]!];
-	for (const [idx, a] of order.entries()) {
-		await c.featured.updateIf(a.did, { where: {}, set: { position: idx + 1 } });
+	const all = await queryAll(c.featured, { where: { shown: true }, orderBy: { position: "asc" } });
+	const ia = all.findIndex((r) => r.id === list[i]!.did);
+	const ja = all.findIndex((r) => r.id === list[j]!.did);
+	[all[ia], all[ja]] = [all[ja]!, all[ia]!];
+	for (const [idx, row] of all.entries()) {
+		if (row.data.position !== idx + 1) await c.featured.updateIf(row.id, { where: {}, set: { position: idx + 1 } });
 	}
 	return true;
 }

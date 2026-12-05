@@ -88,6 +88,7 @@ describe("plugin wiring", () => {
 		expect(publicNames).toEqual(publicRoutes);
 		expect(plugin.routes["registrations/export"]!.response).toBe("raw");
 		expect(plugin.routes["photos/file"]!.response).toBe("raw");
+		expect((plugin.routes.attendees as { cacheControl?: string }).cacheControl).toBe("public, max-age=60");
 		expect(plugin.routes["photos/upload"]!.request).toEqual({ body: "bytes", maxBytes: 8 * 1024 * 1024 });
 	});
 });

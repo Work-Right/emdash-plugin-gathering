@@ -54,6 +54,29 @@ describe("addPhoto / photosFor", () => {
 		const list = (await photosFor(s.photos, [sid])).get(sid)!;
 		expect(list.map((p) => [p.id, p.photo.position, p.photo.alt])).toEqual([[a, 1, ""], [b, 2, ""]]);
 	});
+	it("refuses photos on updates (they render without photos)", async () => {
+		const s = setup();
+		const u = await saveSection(s.sections, null, { title: "U", body: "", visibility: "invited", kind: "update", publishedAt: "2026-12-01" }, "ed", "t", null);
+		await expect(addPhoto(s, s.bucket, u.id, prepared(), "t")).rejects.toMatchObject({ status: 400 });
+		expect(s.bucket.objects.size).toBe(0);
+	});
+	it("looks photos up for many sections in batches (D1 caps bound parameters)", async () => {
+		const s = setup();
+		const ids: string[] = [];
+		for (let i = 0; i < 120; i++) ids.push(await section(s));
+		const last = ids[119]!;
+		const photo = await addPhoto(s, s.bucket, last, prepared(), "t");
+		const queries: unknown[] = [];
+		const query = s.photos.query.bind(s.photos);
+		s.photos.query = async (o) => {
+			queries.push(o?.where);
+			return query(o);
+		};
+		const map = await photosFor(s.photos, ids);
+		expect(map.get(last)!.map((p) => p.id)).toEqual([photo]);
+		for (const w of queries) expect((w as { sectionId: { in: string[] } }).sectionId.in.length).toBeLessThanOrEqual(50);
+		expect(queries.length).toBeGreaterThanOrEqual(3);
+	});
 	it("404s an unknown section and leaves no object behind", async () => {
 		const s = setup();
 		await expect(addPhoto(s, s.bucket, "nope", prepared(), "t")).rejects.toMatchObject({ status: 404 });

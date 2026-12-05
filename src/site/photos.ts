@@ -7,7 +7,7 @@ import type { PhotoBucket } from "./bucket.js";
 import { imageSize } from "./image-size.js";
 import { stripReason } from "./strip-metadata.js";
 import { type PhotoType, sniffPhotoType } from "./photo-types.js";
-import { canSee } from "./tier.js";
+import { canSeePhoto } from "./tier.js";
 
 /**
  * Private photos (ported from buildtreat's site/photos.ts). Bytes go to the
@@ -63,7 +63,10 @@ export async function addPhoto(
 	photo: PreparedPhoto,
 	now: string,
 ): Promise<string> {
-	if (!(await c.sections.exists(sectionId))) throw PluginRouteError.notFound("Section not found.");
+	const section = await c.sections.get(sectionId);
+	if (!section) throw PluginRouteError.notFound("Section not found.");
+	// Updates render in the stream without photos, so they don't take any.
+	if (section.kind === "update") throw PluginRouteError.badRequest("Updates don't take photos. Add them to a section.");
 	const id = crypto.randomUUID();
 	await bucket.put(id, photo.bytes, { httpMetadata: { contentType: photo.contentType } });
 	try {
@@ -88,21 +91,26 @@ export interface PhotoRow {
 	photo: Photo;
 }
 
+/** D1 caps bound parameters at about 100, so `in` filters go in batches (EmDash's getMany uses 50). */
+const IN_BATCH = 50;
+
 /** Photos per section, in position order. Every requested id gets an entry. */
 export async function photosFor(photos: StorageCollection<Photo>, sectionIds: string[]): Promise<Map<string, PhotoRow[]>> {
 	const out = new Map<string, PhotoRow[]>(sectionIds.map((id) => [id, []]));
-	if (!sectionIds.length) return out;
-	let cursor: string | undefined;
-	do {
-		const page = await photos.query({
-			where: { sectionId: { in: sectionIds } },
-			orderBy: { position: "asc" },
-			limit: 100,
-			...(cursor ? { cursor } : {}),
-		});
-		for (const { id, data } of page.items) out.get(data.sectionId)?.push({ id, photo: data });
-		cursor = page.hasMore ? page.cursor : undefined;
-	} while (cursor);
+	for (let i = 0; i < sectionIds.length; i += IN_BATCH) {
+		const batch = sectionIds.slice(i, i + IN_BATCH);
+		let cursor: string | undefined;
+		do {
+			const page = await photos.query({
+				where: { sectionId: { in: batch } },
+				orderBy: { position: "asc" },
+				limit: 100,
+				...(cursor ? { cursor } : {}),
+			});
+			for (const { id, data } of page.items) out.get(data.sectionId)?.push({ id, photo: data });
+			cursor = page.hasMore ? page.cursor : undefined;
+		} while (cursor);
+	}
 	return out;
 }
 
@@ -157,7 +165,6 @@ export async function photoForViewer(c: PhotoCollections, id: string, tier: Tier
 	const photo = await c.photos.get(id);
 	if (!photo) return null;
 	const section = await c.sections.get(photo.sectionId);
-	if (!section || !canSee(tier, section.visibility)) return null;
-	if (!photo.alt && tier !== "organizer") return null;
+	if (!section || !canSeePhoto(tier, section.visibility, photo.alt)) return null;
 	return photo;
 }

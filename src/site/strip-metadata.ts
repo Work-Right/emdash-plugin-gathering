@@ -127,10 +127,10 @@ function stripJpeg(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PNG_KEEP = new Set([
-	'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT'
+	'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'pHYs', 'bKGD'
 ]);
 
-function stripPng(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
+function stripPng(b: Uint8Array): Uint8Array<ArrayBuffer> | 'animated' | null {
 	if (b.length < 8 || !PNG_SIG.every((v, i) => at(b, i) === v)) return null;
 	const keep: Uint8Array[] = [b.subarray(0, 8)];
 	let i = 8;
@@ -139,6 +139,8 @@ function stripPng(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
 		const type = String.fromCharCode(at(b, i + 4), at(b, i + 5), at(b, i + 6), at(b, i + 7));
 		const end = i + 12 + len; // length + type + data + CRC
 		if (end > b.length) return null;
+		// Animated PNGs are refused, like animated WebP: extra frames aren't checked.
+		if (type === 'acTL') return 'animated';
 		if (PNG_KEEP.has(type)) keep.push(b.subarray(i, end));
 		i = end;
 		// Anything after IEND is not part of the image; leave it behind.

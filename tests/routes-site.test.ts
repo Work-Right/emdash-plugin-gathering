@@ -104,11 +104,12 @@ describe("photos/file", () => {
 		expect((await file(s, ids.uncaptioned, EDITOR)).status).toBe(200);
 	});
 
-	it("is 503 without the bucket", async () => {
+	it("is 503 without the bucket, but only for a photo the viewer could see", async () => {
 		const s = setup();
 		const ids = await seed(s);
 		const off = createSiteHandlers({ bucket: async () => null });
 		expect((await off.photosFile(s.ctx({ id: ids.captioned }, visitor(ALICE)))).status).toBe(503);
+		expect((await off.photosFile(s.ctx({ id: ids.hiddenPhoto }, visitor(ALICE)))).status).toBe(404);
 	});
 });
 
@@ -121,6 +122,17 @@ describe("editor routes", () => {
 		expect(res.sections[0]!.photos.map((p) => p.id)).toEqual([ids.captioned, ids.uncaptioned]);
 		expect(res.sections[0]!.revision).toEqual(expect.any(String));
 		expect(res.updates).toHaveLength(1);
+	});
+
+	it("editing an update without kind keeps it an update with its date", async () => {
+		const s = setup();
+		const ids = await seed(s);
+		const { updates } = await s.site.sectionsList(s.ctx({}, EDITOR));
+		await s.site.sectionsSave(
+			s.ctx({ id: ids.update, revision: updates[0]!.revision, title: "Arrivals (fixed)", body: "", visibility: "invited" }, EDITOR),
+		);
+		const after = await s.site.sectionsList(s.ctx({}, EDITOR));
+		expect(after.updates.map((u) => [u.title, u.kind, u.publishedAt])).toEqual([["Arrivals (fixed)", "update", "2026-12-03"]]);
 	});
 
 	it("saves with the revision read and 409s a stale one", async () => {
@@ -194,5 +206,11 @@ describe("who's coming", () => {
 		const pub = await s.site.attendees(s.ctx({}, null));
 		expect(pub.attendees).toEqual([{ did: ALICE, handle: "alice.test", displayName: null, avatar: null, blurb: "Builds feeds" }]);
 		expect(JSON.stringify(pub)).not.toContain("Alice\"");
+
+		// Cached for anonymous traffic; curation changes clear the cache.
+		await s.storage.featured.put(ALICE, { ...(await s.storage.featured.get(ALICE))!, blurb: "changed behind the cache" });
+		expect((await s.site.attendees(s.ctx({}, null))).attendees[0]!.blurb).toBe("Builds feeds");
+		await s.site.featuredSet(s.ctx({ did: ALICE, blurb: "Builds labelers" }, ADMIN));
+		expect((await s.site.attendees(s.ctx({}, null))).attendees[0]!.blurb).toBe("Builds labelers");
 	});
 });

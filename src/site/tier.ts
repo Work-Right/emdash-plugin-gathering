@@ -15,6 +15,14 @@ export function canSee(tier: Tier, visibility: Visibility): boolean {
 	return tier === "organizer";
 }
 
+/**
+ * A photo follows its section, and an uncaptioned photo is organizer-only
+ * until it gets alt text.
+ */
+export function canSeePhoto(tier: Tier, sectionVisibility: Visibility, alt: string): boolean {
+	return canSee(tier, sectionVisibility) && (alt !== "" || tier === "organizer");
+}
+
 /** What a page renders as: organizers see the invited view; drafts stay in the editor. */
 export function pageTier(tier: Tier): "public" | "invited" {
 	return tier === "organizer" ? "invited" : tier;
