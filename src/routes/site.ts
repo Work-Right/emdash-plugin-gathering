@@ -2,12 +2,11 @@ import type { RouteContext, StorageCollection } from "emdash";
 import { PluginRouteError, pluginResponse } from "emdash";
 import { z } from "astro/zod";
 
-import { profilesFor, verifiedHandleFor } from "../appview.js";
+import { type AppviewProfile, profilesFor, verifiedHandleFor } from "../appview.js";
 import { didFromUser, EDITOR_ROLE, type Tier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { type PhotoBucket, bucketFromEnv, DEFAULT_PHOTOS_BINDING } from "../site/bucket.js";
 import {
-	type AttendeeCard,
 	BLURB_MAX,
 	consoleAttendees,
 	hydrateAttendees,
@@ -105,12 +104,13 @@ const sectionView = ({ id, section }: SectionRow) => ({
 });
 
 /**
- * `attendees` is public and unauthenticated, so every hit would otherwise
- * read storage and call the appview. The hydrated list is cached in plugin
- * KV (the route also sends a short public Cache-Control). Curation changes
- * clear the KV copy; profile changes show up within the TTL.
+ * `attendees` is public and unauthenticated. Only the appview profiles are
+ * cached (plugin KV), so a hit doesn't call the appview every time; who is
+ * shown and still confirmed is read from storage on every request, so a
+ * decline or a curation change takes effect at once. Profile changes show
+ * up within the TTL. The route also sends `public, max-age=60`.
  */
-const ATTENDEES_CACHE_KEY = "cache:attendees";
+const PROFILES_CACHE_KEY = "cache:attendee-profiles";
 const ATTENDEES_CACHE_MS = 5 * 60 * 1000;
 const ATTENDEES_MAX = 200;
 
@@ -285,7 +285,6 @@ export function createSiteHandlers(
 		},
 
 		async featuredSet(ctx: RouteContext) {
-			await ctx.kv.delete(ATTENDEES_CACHE_KEY);
 			const input = siteInputs.featuredSet.parse(ctx.input);
 			const patch = {
 				...(input.shown !== undefined ? { shown: input.shown } : {}),
@@ -298,7 +297,6 @@ export function createSiteHandlers(
 
 		async featuredMove(ctx: RouteContext) {
 			const input = siteInputs.featuredMove.parse(ctx.input);
-			await ctx.kv.delete(ATTENDEES_CACHE_KEY);
 			return { moved: await moveFeatured(collections(ctx), input.did, input.direction) };
 		},
 
@@ -307,13 +305,18 @@ export function createSiteHandlers(
 		 * appview-verified profile, and only their profile and blurb.
 		 */
 		async attendees(ctx: RouteContext) {
-			const cached = await ctx.kv.get<{ at: number; attendees: AttendeeCard[] }>(ATTENDEES_CACHE_KEY);
-			const at = Date.parse(now());
-			if (cached && at - cached.at >= 0 && at - cached.at < ATTENDEES_CACHE_MS) return { attendees: cached.attendees };
 			const rows = (await shownAttendees(collections(ctx))).slice(0, ATTENDEES_MAX);
-			const attendees = hydrateAttendees(rows, await profilesFor(ctx.http, rows.map((r) => r.did)));
-			await ctx.kv.set(ATTENDEES_CACHE_KEY, { at, attendees });
-			return { attendees };
+			const at = Date.parse(now());
+			const cached = await ctx.kv.get<{ at: number; profiles: Record<string, AppviewProfile> }>(PROFILES_CACHE_KEY);
+			const fresh = cached && at - cached.at >= 0 && at - cached.at < ATTENDEES_CACHE_MS ? cached : null;
+			let profiles = fresh?.profiles ?? {};
+			// A DID the cache has never seen (e.g. newly shown) is looked up now; misses (no verified handle) are retried next time.
+			const missing = rows.map((r) => r.did).filter((d) => !(d in profiles));
+			if (missing.length) {
+				profiles = { ...profiles, ...(await profilesFor(ctx.http, missing)) };
+				await ctx.kv.set(PROFILES_CACHE_KEY, { at: fresh?.at ?? at, profiles });
+			}
+			return { attendees: hydrateAttendees(rows, profiles) };
 		},
 	};
 }

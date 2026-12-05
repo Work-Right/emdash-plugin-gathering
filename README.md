@@ -260,7 +260,7 @@ Each card carries only two things:
 
 It never includes anything from the registration. Anyone without an appview-verified handle gets no card.
 
-`attendees` is the plugin's only public route. Who's coming is public at every tier, and EmDash gives public routes no `ctx.user` (verified), so a public route can't tier-check anyway. The hydrated list is cached in plugin KV for 5 minutes (curation changes clear it), the response carries `cache-control: public, max-age=60`, and the list is capped at 200 cards.
+`attendees` is the plugin's only public route. Who's coming is public at every tier, and EmDash gives public routes no `ctx.user` (verified), so a public route can't tier-check anyway. Only the appview profiles are cached, in plugin KV for 5 minutes. Who is shown and still confirmed is read from storage on every request, so a decline or a curation change shows at once. The response carries `cache-control: public, max-age=60`, so a browser or edge cache may keep the previous list for up to a minute. The list is capped at 200 cards.
 
 ## Importing from buildtreat
 

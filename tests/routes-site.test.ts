@@ -207,10 +207,11 @@ describe("who's coming", () => {
 		expect(pub.attendees).toEqual([{ did: ALICE, handle: "alice.test", displayName: null, avatar: null, blurb: "Builds feeds" }]);
 		expect(JSON.stringify(pub)).not.toContain("Alice\"");
 
-		// Cached for anonymous traffic; curation changes clear the cache.
-		await s.storage.featured.put(ALICE, { ...(await s.storage.featured.get(ALICE))!, blurb: "changed behind the cache" });
-		expect((await s.site.attendees(s.ctx({}, null))).attendees[0]!.blurb).toBe("Builds feeds");
-		await s.site.featuredSet(s.ctx({ did: ALICE, blurb: "Builds labelers" }, ADMIN));
-		expect((await s.site.attendees(s.ctx({}, null))).attendees[0]!.blurb).toBe("Builds labelers");
+		// Profiles are cached; who is shown and still confirmed is re-checked every time.
+		await s.storage.featured.put(ALICE, { ...(await s.storage.featured.get(ALICE))!, blurb: "edited in storage" });
+		expect((await s.site.attendees(s.ctx({}, null))).attendees[0]!.blurb).toBe("edited in storage");
+		const reg = (await s.storage.registrations.get(ALICE))!;
+		await s.storage.registrations.put(ALICE, { ...reg, status: "declined" });
+		expect((await s.site.attendees(s.ctx({}, null))).attendees).toEqual([]);
 	});
 });
