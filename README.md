@@ -77,7 +77,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `forms/save` | Admin | `{ id \| null, definition, revision \| null }` | `{ id, revision }`. Returns 409 when the revision is stale or the slug is taken. |
 | `forms/activate` | Admin | `{ id }` | Makes this the single active form and closes the previous one. |
 | `registrations/list` | Admin | `{ formId? }` | `{ formId, form, registrations, counts }` |
-| `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. Never changes status or agreements. |
+| `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. Never changes status or agreements. On a declined registration, required fields may stay empty (only answers given are checked). |
 | `registrations/export` | Admin | `{ formId? }` | CSV (a raw response), with a formula-injection guard |
 | `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, kept, notes }` |
 | `broadcasts/audiences` | Admin | — | `{ people, audiences, channels: { email, dm } }`. `audiences` gives per-channel recipient counts. `channels` says which channels can send right now. |

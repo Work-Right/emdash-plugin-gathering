@@ -111,6 +111,13 @@ describe("validateAnswers agreements", () => {
 	it("requires acceptance", () => {
 		expect(validateAnswers(def, { waiver: "on" }).errors).toEqual({ coc: "Please read and accept this." });
 	});
+	it("skipRequired lets required fields be empty but keeps type and format checks", () => {
+		const def = form([field({ name: "name", type: "text", required: true }), field({ name: "email", type: "email", required: true })]);
+		expect(validateAnswers(def, {}, { skipRequired: true }).errors).toEqual({});
+		expect(validateAnswers(def, { email: "nope" }, { skipRequired: true }).errors).toEqual({ email: "Enter a valid email." });
+		expect(validateAnswers(def, {}).errors).toEqual({ name: "Required.", email: "Required." });
+	});
+
 	it("skipAgreements neither requires nor records them (organizer edits)", () => {
 		const res = validateAnswers(def, { waiver: "on" }, { skipAgreements: true });
 		expect(res.errors).toEqual({});

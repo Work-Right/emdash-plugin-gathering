@@ -53,9 +53,9 @@ function isEmpty(v: AnswerValue): boolean {
 	return v === null || v === false || v === "" || (Array.isArray(v) && v.length === 0);
 }
 
-function check(field: FormField, value: AnswerValue): string | null {
+function check(field: FormField, value: AnswerValue, skipRequired = false): string | null {
 	if (isEmpty(value)) {
-		if (!field.required) return null;
+		if (!field.required || skipRequired) return null;
 		return field.type === "agreement" ? "Please read and accept this." : "Required.";
 	}
 	const v = field.validation;
@@ -86,11 +86,13 @@ function check(field: FormField, value: AnswerValue): string | null {
  * fields are validated or kept; unknown keys are dropped. Accepted
  * agreements are returned separately with the document version accepted.
  * `skipAgreements` (organizer edits) neither requires nor records them.
+ * `skipRequired` (declined registrations, whose guests never filled the
+ * form in) lets required fields be empty; type and format checks still run.
  */
 export function validateAnswers(
 	form: FormDefinition,
 	raw: Record<string, unknown>,
-	opts: { skipAgreements?: boolean } = {},
+	opts: { skipAgreements?: boolean; skipRequired?: boolean } = {},
 ): ValidationResult {
 	const coerced: Answers = {};
 	const errors: Record<string, string> = {};
@@ -118,7 +120,7 @@ export function validateAnswers(
 			continue;
 		}
 		if (!errors[field.name]) {
-			const message = check(field, value);
+			const message = check(field, value, opts.skipRequired);
 			if (message) errors[field.name] = message;
 		}
 		answers[field.name] = value;
