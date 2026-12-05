@@ -241,6 +241,15 @@ To capture a new decision: `/decision` (slash command).
 
 - Astro's `dev` server runs as a **daemon**, so `pkill` doesn't stop it.
   Use `pnpm exec astro dev stop`, or you'll keep testing stale code.
+- After re-running `pnpm add file:…` in a scratch site, the dev server can
+  keep serving the **old** plugin code from Vite's prebundle cache, even
+  across `astro dev stop`/start. Delete `node_modules/.vite` and start with
+  `astro dev --force`.
+- A fresh scratch site refuses `/_emdash/api/auth/dev-bypass` with
+  `SETUP_REQUIRED` until you call `/_emdash/api/setup/dev-bypass?content=0`.
+- Set plugin settings (including secrets) with
+  `PUT /_emdash/api/admin/plugins/<id>/settings` and `{ "values": { … } }`.
+  The site's `.env` already holds an `EMDASH_ENCRYPTION_KEY`.
 - In a scratch EmDash site, signing in a second user with a copied cookie
   jar regenerates the session and logs the first user out. Keep a separate
   jar per user.
