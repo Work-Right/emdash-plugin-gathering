@@ -74,7 +74,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `invites/remove` | Admin | `{ id }` | `{ removed }` |
 | `forms/list` | Admin | — | `{ forms, activeFormId }` |
 | `forms/get` | Admin | `{ id }` | `{ id, form, revision }` |
-| `forms/save` | Admin | `{ id \| null, definition, revision \| null }` | `{ id, revision }`. Returns 409 when the revision is stale or the slug is taken. |
+| `forms/save` | Admin | `{ id \| null, definition, revision \| null }` | `{ id, revision }`. An update must pass the `revision` it read from `forms/get` (400 without one). Returns 409 when the revision is stale or the slug is taken. |
 | `forms/activate` | Admin | `{ id }` | Makes this the single active form and closes the previous one. |
 | `registrations/list` | Admin | `{ formId? }` | `{ formId, form, registrations, counts }` |
 | `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. Never changes status or agreements. On a declined registration, required fields may stay empty (only answers given are checked). |
@@ -127,6 +127,7 @@ Differences from plugin-forms:
 How saving and answering behave:
 - **Saving bumps the form's `version`.** Each registration records the version it answered.
 - **Hidden fields are dropped.** A field hidden by its condition is neither required nor stored, and unknown keys are ignored.
+- **One registration per guest.** Registrations are keyed by DID, one per gathering. If you activate a different form, a guest's next confirm or decline moves their registration to it. `registrations/list` and the export show the registrations whose `formId` matches.
 
 ## Broadcasts
 

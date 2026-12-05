@@ -35,6 +35,8 @@ describe("saveForm", () => {
 		const stale = (await getForm(coll, id))!.revision;
 		await saveForm(coll, id, def(), "t2", stale);
 		await expect(saveForm(coll, id, def(), "t3", stale)).rejects.toMatchObject({ status: 409 });
+		// An update must say which revision it edited; no silent last-write-wins.
+		await expect(saveForm(coll, id, def(), "t4", null)).rejects.toMatchObject({ status: 400 });
 	});
 
 	it("rejects a slug already used by another form", async () => {

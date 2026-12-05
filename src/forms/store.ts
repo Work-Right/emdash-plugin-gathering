@@ -19,9 +19,10 @@ async function slugTaken(coll: StorageCollection<StoredForm>, slug: string, exce
 }
 
 /**
- * Create (`id` null) or update a definition. Updates are optimistic: pass
- * the revision you read; a stale one is a 409. The caller must already have
- * validated `def` with `parseFormDefinition`.
+ * Create (`id` null) or update a definition. Updates are optimistic and
+ * must pass the revision they read: a stale one is a 409, a missing one a
+ * 400 (otherwise two organizers would silently overwrite each other). The
+ * caller must already have validated `def` with `parseFormDefinition`.
  */
 export async function saveForm(
 	coll: StorageCollection<StoredForm>,
@@ -42,6 +43,9 @@ export async function saveForm(
 	} else {
 		const current = await coll.getVersioned(id);
 		if (!current) throw PluginRouteError.notFound("Form not found.");
+		if (expectedRevision === null) {
+			throw PluginRouteError.badRequest("Pass the revision you're editing (from forms/get).");
+		}
 		formId = id;
 		next = {
 			...def,
@@ -50,7 +54,7 @@ export async function saveForm(
 			createdAt: current.value.createdAt,
 			updatedAt: now,
 		};
-		expected = expectedRevision ?? current.revision;
+		expected = expectedRevision;
 	}
 
 	try {
