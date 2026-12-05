@@ -77,8 +77,13 @@ async function siteTier(ctx: RouteContext): Promise<Tier> {
 	const did = didFromUser(ctx.user);
 	if (!did) return "public";
 	try {
-		const who = { did, verifiedHandle: await verifiedHandleFor(ctx.http, did) };
 		const { invites } = collections(ctx);
+		// By DID first: invites are pinned to the DID once someone signs in, so
+		// most guests are matched without an appview call (photo pages make many requests).
+		const byDid = { did, verifiedHandle: null };
+		if ((await matchInvite(invites, "allow", byDid)) || (await matchInvite(invites, "latePass", byDid))) return "invited";
+		const who = { did, verifiedHandle: await verifiedHandleFor(ctx.http, did) };
+		if (!who.verifiedHandle) return "public";
 		if (await matchInvite(invites, "allow", who)) return "invited";
 		if (await matchInvite(invites, "latePass", who)) return "invited";
 	} catch (error) {

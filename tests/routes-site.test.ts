@@ -104,6 +104,28 @@ describe("photos/file", () => {
 		expect((await file(s, ids.uncaptioned, EDITOR)).status).toBe(200);
 	});
 
+	it("matches a DID invite without asking the appview", async () => {
+		const s = setup();
+		const ids = await seed(s);
+		const offline = fakeCtx({
+			storage: s.storage,
+			kv: s.kv,
+			user: visitor(ALICE) as never,
+			input: { id: ids.captioned },
+			fetch: async () => {
+				throw new Error("no network");
+			},
+			handles: {},
+		});
+		let appviewCalls = 0;
+		(offline as { http: { fetch: (u: string) => Promise<Response> } }).http.fetch = async () => {
+			appviewCalls++;
+			throw new Error("appview down");
+		};
+		expect((await s.site.photosFile(offline)).status).toBe(200);
+		expect(appviewCalls).toBe(0);
+	});
+
 	it("is 503 without the bucket, but only for a photo the viewer could see", async () => {
 		const s = setup();
 		const ids = await seed(s);

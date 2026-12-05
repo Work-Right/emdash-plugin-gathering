@@ -110,6 +110,18 @@ describe("alt, move, delete", () => {
 		expect([await s.sections.get(sid), await s.photos.get(id), s.bucket.objects.has(id)]).toEqual([null, null, false]);
 		expect(await deleteSection(s, s.bucket, sid)).toBe(false);
 	});
+	it("deletes objects before rows, so an R2 failure leaves nothing unreachable", async () => {
+		const s = setup();
+		const sid = await section(s);
+		const id = await addPhoto(s, s.bucket, sid, prepared(), "t");
+		const failing = { ...s.bucket, delete: async () => { throw new Error("R2 down"); } };
+		await expect(deleteSection(s, failing, sid)).rejects.toThrow("R2 down");
+		await expect(deletePhoto(s.photos, failing, id)).rejects.toThrow("R2 down");
+		// The rows are still there to find the objects by on retry.
+		expect(await s.photos.get(id)).not.toBeNull();
+		expect(await deleteSection(s, s.bucket, sid)).toBe(true);
+		expect(s.bucket.objects.has(id)).toBe(false);
+	});
 	it("without a bucket, only a section with no photos can be deleted", async () => {
 		const s = setup();
 		const withPhoto = await section(s);

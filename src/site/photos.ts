@@ -135,11 +135,15 @@ export async function movePhoto(photos: StorageCollection<Photo>, id: string, di
 	return true;
 }
 
-/** The row, then the object. False when there was no such photo. */
+/**
+ * The object, then the row: if R2 fails, the row is still there to retry
+ * by; if the row delete fails, the photo just 404s until deleted again.
+ * False when there was no such photo.
+ */
 export async function deletePhoto(photos: StorageCollection<Photo>, bucket: PhotoBucket, id: string): Promise<boolean> {
-	if (!(await photos.delete(id))) return false;
+	if (!(await photos.exists(id))) return false;
 	await bucket.delete(id);
-	return true;
+	return photos.delete(id);
 }
 
 /**
@@ -154,8 +158,9 @@ export async function deleteSection(
 	const ids = ((await photosFor(c.photos, [sectionId])).get(sectionId) ?? []).map((p) => p.id);
 	if (ids.length) {
 		if (!bucket) return "has-photos";
-		await c.photos.deleteMany(ids);
+		// Objects first, so an R2 failure leaves the rows to find them by on retry.
 		await bucket.delete(ids);
+		await c.photos.deleteMany(ids);
 	}
 	return c.sections.delete(sectionId);
 }
