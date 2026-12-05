@@ -55,7 +55,12 @@ export function createPlugin() {
 			"forms/activate": { input: adminInputs.formsActivate, handler: admin.formsActivate },
 			"registrations/list": { input: adminInputs.registrationsList, handler: admin.registrationsList },
 			"registrations/edit": { input: adminInputs.registrationsEdit, handler: admin.registrationsEdit },
-			"registrations/export": { input: adminInputs.registrationsExport, handler: admin.registrationsExport },
+			// "raw": return the pluginResponse as-is (CSV), not wrapped in { success, data }.
+			"registrations/export": {
+				input: adminInputs.registrationsExport,
+				response: "raw",
+				handler: admin.registrationsExport,
+			},
 			import: { input: adminInputs.importData, handler: admin.importData },
 		},
 	});

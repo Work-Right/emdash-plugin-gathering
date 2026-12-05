@@ -15,7 +15,7 @@ describe("plugin wiring", () => {
 	it("registers every route; visitor routes need content:read, organizer routes keep the admin default", () => {
 		const plugin = createPlugin() as unknown as {
 			id: string;
-			routes: Record<string, { permission?: string; public?: boolean }>;
+			routes: Record<string, { permission?: string; public?: boolean; response?: string }>;
 		};
 		expect(plugin.id).toBe(PLUGIN_ID);
 		const visitorRoutes = ["me", "register", "decline"];
@@ -36,5 +36,6 @@ describe("plugin wiring", () => {
 		for (const r of visitorRoutes) expect(plugin.routes[r]!.permission).toBe("content:read");
 		for (const r of adminRoutes) expect(plugin.routes[r]!.permission).toBeUndefined();
 		for (const r of Object.values(plugin.routes)) expect(r.public).toBeFalsy();
+		expect(plugin.routes["registrations/export"]!.response).toBe("raw");
 	});
 });
