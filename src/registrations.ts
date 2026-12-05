@@ -79,7 +79,9 @@ export async function declineRegistration(
 /**
  * Organizer correction of someone's answers. Agreements are neither required
  * nor changed, and status never moves: only the registrant confirms or
- * declines, and only the registrant accepts the waiver.
+ * declines, and only the registrant accepts the waiver. On a declined
+ * registration, required fields may stay empty (the guest never filled the
+ * form in), but answers given must still be valid.
  */
 export async function editRegistration(
 	coll: Coll,
@@ -87,7 +89,10 @@ export async function editRegistration(
 ): Promise<Result> {
 	const existing = await coll.get(args.did);
 	if (!existing) throw PluginRouteError.notFound("Registration not found.");
-	const { answers, errors } = validateAnswers(args.form, args.raw, { skipAgreements: true });
+	const { answers, errors } = validateAnswers(args.form, args.raw, {
+		skipAgreements: true,
+		skipRequired: existing.status === "declined",
+	});
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	const registration: Registration = { ...existing, answers, updatedAt: args.now };
 	await coll.put(args.did, registration);

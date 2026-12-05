@@ -132,6 +132,28 @@ describe("editRegistration (organizer)", () => {
 		expect((await getRegistration(c, DID))!.updatedAt).toBe("t1");
 	});
 
+	it("doesn't require fields on a declined registration, but still checks their format", async () => {
+		const withEmail: StoredForm = {
+			...form,
+			pages: [
+				{
+					fields: [
+						...form.pages[0]!.fields,
+						{ id: "email", type: "email", label: "Email", name: "email", required: true, width: "full" },
+					],
+				},
+			],
+		};
+		const c = coll();
+		await declineRegistration(c, { ...base, form: withEmail, now: "t1" });
+		const res = await editRegistration(c, { did: DID, form: withEmail, raw: { notes: "can't travel" }, now: "t2" });
+		expect(res).toMatchObject({ ok: true, registration: { status: "declined", answers: { name: null, notes: "can't travel", email: null } } });
+		expect(await editRegistration(c, { did: DID, form: withEmail, raw: { email: "nope" }, now: "t3" })).toEqual({
+			ok: false,
+			errors: { email: "Enter a valid email." },
+		});
+	});
+
 	it("404s a missing registration", async () => {
 		await expect(editRegistration(coll(), { did: DID, form, raw: {}, now: "t" })).rejects.toMatchObject({ status: 404 });
 	});
