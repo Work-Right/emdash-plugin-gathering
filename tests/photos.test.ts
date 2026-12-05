@@ -77,6 +77,21 @@ describe("addPhoto / photosFor", () => {
 		for (const w of queries) expect((w as { sectionId: { in: string[] } }).sectionId.in.length).toBeLessThanOrEqual(50);
 		expect(queries.length).toBeGreaterThanOrEqual(3);
 	});
+	it("rolls back if the section is deleted while the bytes upload", async () => {
+		const s = setup();
+		const sid = await section(s);
+		const racing = {
+			...s.bucket,
+			put: async (key: string, value: Uint8Array, opts?: { httpMetadata?: { contentType?: string } }) => {
+				const r = await s.bucket.put(key, value, opts);
+				await deleteSection(s, s.bucket, sid); // finds no photo rows yet
+				return r;
+			},
+		};
+		await expect(addPhoto(s, racing, sid, prepared(), "t")).rejects.toMatchObject({ status: 404 });
+		expect(s.bucket.objects.size).toBe(0);
+		expect(await s.photos.count()).toBe(0);
+	});
 	it("404s an unknown section and leaves no object behind", async () => {
 		const s = setup();
 		await expect(addPhoto(s, s.bucket, "nope", prepared(), "t")).rejects.toMatchObject({ status: 404 });

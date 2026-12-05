@@ -55,7 +55,10 @@ async function nextPosition(photos: StorageCollection<Photo>, sectionId: string)
 	return (page.items[0]?.data.position ?? 0) + 1;
 }
 
-/** Bytes first, then the row; if the row can't be written the object is removed. */
+/**
+ * Bytes first, then the row; if the row can't be written, or the section
+ * vanished meanwhile, the object is removed.
+ */
 export async function addPhoto(
 	c: PhotoCollections,
 	bucket: PhotoBucket,
@@ -82,6 +85,14 @@ export async function addPhoto(
 	} catch (error) {
 		await bucket.delete(id).catch(() => undefined);
 		throw error;
+	}
+	// The section may have been deleted while the bytes uploaded: its delete
+	// found no row for this photo. Undo, so nothing is left unreachable. (A
+	// delete that runs after this check sees the row and removes both.)
+	if (!(await c.sections.exists(sectionId))) {
+		await bucket.delete(id).catch(() => undefined);
+		await c.photos.delete(id);
+		throw PluginRouteError.notFound("Section not found.");
 	}
 	return id;
 }
