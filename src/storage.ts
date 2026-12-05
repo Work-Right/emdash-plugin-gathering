@@ -1,5 +1,7 @@
 import type { StorageCollection } from "emdash";
 
+import type { FormDefinition } from "./forms/types.js";
+
 /**
  * Plugin storage collections. Queries may filter and order only on these
  * indexed fields (EmDash plugin storage), at most 100 rows per page.
@@ -20,6 +22,17 @@ export interface Invite {
 	/** Added by DID, or pinned on the first verified-handle match. */
 	did: string | null;
 	createdAt: string;
+}
+
+export type FormStatus = "draft" | "active" | "closed";
+
+/** A registration form definition as stored: versioned, one active at a time. */
+export interface StoredForm extends FormDefinition {
+	status: FormStatus;
+	/** Bumped on every save; registrations record the version they answered. */
+	version: number;
+	createdAt: string;
+	updatedAt: string;
 }
 
 /** Collect every row of a query, following cursors (page size 100). */
