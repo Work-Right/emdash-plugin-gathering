@@ -3,7 +3,9 @@ import type { StorageCollection } from "emdash";
 import type { AnswerValue, Answers } from "./forms/types.js";
 import { isDid, normalizeHandle } from "./identity.js";
 import { inviteId } from "./invites.js";
-import type { Invite, Registration } from "./storage.js";
+import { isPhotoType } from "./site/photo-types.js";
+import { validateSection } from "./site/sections.js";
+import type { Featured, Invite, Photo, Registration, Section } from "./storage.js";
 
 /**
  * One-time import from a buildtreat (SvelteKit + D1) deployment: rows of the
@@ -16,7 +18,48 @@ export interface BuildtreatExport {
 	allowlist: Array<{ handle: string; did: string | null }>;
 	latePasses: Array<{ handle: string; did: string | null; granted_at: string }>;
 	registrations: Array<Record<string, unknown>>;
+	/** `site_sections` rows (migrations 0010 + 0011). Public ones are skipped: they become EmDash content. */
+	sections?: BuildtreatSection[];
+	/** `site_photos` rows. Metadata only; the bytes move bucket to bucket (README). */
+	photos?: BuildtreatPhoto[];
+	/** `site_featured` rows. */
+	featured?: BuildtreatFeatured[];
 }
+
+export interface BuildtreatSection {
+	id: number;
+	title: string;
+	body: string;
+	visibility: "public" | "invited" | "hidden";
+	position: number;
+	updated_at: string;
+	updated_by: string;
+	kind?: "section" | "update";
+	published_at?: string | null;
+}
+
+export interface BuildtreatPhoto {
+	id: string;
+	section_id: number;
+	alt: string;
+	width: number;
+	height: number;
+	content_type: string;
+	position: number;
+	created_at: string;
+}
+
+export interface BuildtreatFeatured {
+	did: string;
+	blurb: string;
+	shown: 0 | 1;
+	position: number;
+	updated_at: string;
+}
+
+/** Imported sections keep a stable id, so re-running the import finds them. */
+export const importedSectionId = (id: number) => `bt-${id}`;
+const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Text columns copied as answers (`""` becomes null). */
 const TEXT_COLUMNS = [
@@ -122,11 +165,97 @@ async function insertNew<T>(
  * a handle invite that matched on sign-in. Counts are rows written; `kept`
  * is how many already existed.
  */
+function siteRows(input: BuildtreatExport, notes: string[]) {
+	const sections: Array<{ id: string; data: Section }> = [];
+	const imported = new Set<number>();
+	for (const row of input.sections ?? []) {
+		if (row.visibility === "public") {
+			notes.push(`skipped public section ${row.id} (public sections become EmDash content)`);
+			continue;
+		}
+		const checked = validateSection({
+			title: row.title,
+			body: row.body,
+			visibility: row.visibility,
+			kind: row.kind ?? "section",
+			publishedAt: row.published_at ?? null,
+		});
+		if (!checked.ok) {
+			notes.push(`skipped section ${row.id}: ${checked.error}`);
+			continue;
+		}
+		imported.add(row.id);
+		sections.push({
+			id: importedSectionId(row.id),
+			data: {
+				...checked.value,
+				position: row.position,
+				createdAt: row.updated_at,
+				updatedAt: row.updated_at,
+				updatedBy: row.updated_by,
+			},
+		});
+	}
+
+	const photos: Array<{ id: string; data: Photo }> = [];
+	for (const row of input.photos ?? []) {
+		if (!PHOTO_ID_RE.test(row.id)) {
+			notes.push(`skipped a photo with invalid id ${JSON.stringify(row.id)}`);
+			continue;
+		}
+		if (!imported.has(row.section_id)) {
+			notes.push(`skipped photo ${row.id}: its section wasn't imported`);
+			continue;
+		}
+		if (!isPhotoType(row.content_type)) {
+			notes.push(`skipped photo ${row.id}: unknown type ${JSON.stringify(row.content_type)}`);
+			continue;
+		}
+		photos.push({
+			id: row.id,
+			data: {
+				sectionId: importedSectionId(row.section_id),
+				alt: row.alt,
+				width: row.width,
+				height: row.height,
+				contentType: row.content_type,
+				position: row.position,
+				createdAt: row.created_at,
+			},
+		});
+	}
+
+	const featured: Array<{ id: string; data: Featured }> = [];
+	for (const row of input.featured ?? []) {
+		if (!isDid(row.did)) {
+			notes.push(`skipped a featured row with invalid DID ${JSON.stringify(row.did)}`);
+			continue;
+		}
+		featured.push({ id: row.did, data: { blurb: row.blurb, shown: row.shown === 1, position: row.position, updatedAt: row.updated_at } });
+	}
+	return { sections, photos, featured };
+}
+
 export async function importBuildtreat(
-	storage: { invites: StorageCollection<Invite>; registrations: StorageCollection<Registration> },
+	storage: {
+		invites: StorageCollection<Invite>;
+		registrations: StorageCollection<Registration>;
+		sections: StorageCollection<Section>;
+		photos: StorageCollection<Photo>;
+		featured: StorageCollection<Featured>;
+	},
 	input: BuildtreatExport,
 	now: string,
-): Promise<{ invites: number; latePasses: number; registrations: number; kept: number; notes: string[] }> {
+): Promise<{
+	invites: number;
+	latePasses: number;
+	registrations: number;
+	sections: number;
+	photos: number;
+	featured: number;
+	kept: number;
+	notes: string[];
+}> {
 	const notes: string[] = [];
 	const invite = (kind: Invite["kind"], handle: string, did: string | null, createdAt: string) => {
 		const h = normalizeHandle(handle);
@@ -148,14 +277,22 @@ export async function importBuildtreat(
 		regs.push({ id: did, data: toRegistration(row, did, input.formId, notes) });
 	}
 
+	const site = siteRows(input, notes);
+
 	const a = await insertNew(storage.invites, allow);
 	const l = await insertNew(storage.invites, late);
 	const r = await insertNew(storage.registrations, regs);
+	const sec = await insertNew(storage.sections, site.sections);
+	const ph = await insertNew(storage.photos, site.photos);
+	const f = await insertNew(storage.featured, site.featured);
 	return {
 		invites: a.added,
 		latePasses: l.added,
 		registrations: r.added,
-		kept: a.kept + l.kept + r.kept,
+		sections: sec.added,
+		photos: ph.added,
+		featured: f.added,
+		kept: a.kept + l.kept + r.kept + sec.kept + ph.kept + f.kept,
 		notes,
 	};
 }

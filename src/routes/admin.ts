@@ -8,7 +8,7 @@ import { activateForm, getActiveForm, getForm, listForms, saveForm } from "../fo
 import { importBuildtreat } from "../import.js";
 import { addInvites, listInvites, removeInvite } from "../invites.js";
 import { editRegistration, listRegistrations, registrationCounts } from "../registrations.js";
-import type { Invite, Registration, StoredForm } from "../storage.js";
+import type { Featured, Invite, Photo, Registration, Section, StoredForm } from "../storage.js";
 
 const kind = z.enum(["allow", "latePass"]);
 const formRef = z.object({ formId: z.string().min(1).optional() });
@@ -30,6 +30,49 @@ export const adminInputs = {
 		allowlist: z.array(z.object({ handle: z.string(), did: z.string().nullable() })).max(5000),
 		latePasses: z.array(z.object({ handle: z.string(), did: z.string().nullable(), granted_at: z.string() })).max(5000),
 		registrations: z.array(z.record(z.string(), z.unknown())).max(5000),
+		sections: z
+			.array(
+				z.object({
+					id: z.number().int(),
+					title: z.string(),
+					body: z.string(),
+					visibility: z.enum(["public", "invited", "hidden"]),
+					position: z.number().int(),
+					updated_at: z.string(),
+					updated_by: z.string(),
+					kind: z.enum(["section", "update"]).optional(),
+					published_at: z.string().nullable().optional(),
+				}),
+			)
+			.max(5000)
+			.optional(),
+		photos: z
+			.array(
+				z.object({
+					id: z.string().max(100),
+					section_id: z.number().int(),
+					alt: z.string().max(1000),
+					width: z.number().int().positive().max(20_000),
+					height: z.number().int().positive().max(20_000),
+					content_type: z.string().max(40),
+					position: z.number().int(),
+					created_at: z.string(),
+				}),
+			)
+			.max(5000)
+			.optional(),
+		featured: z
+			.array(
+				z.object({
+					did: z.string().max(400),
+					blurb: z.string().max(1000),
+					shown: z.union([z.literal(0), z.literal(1)]),
+					position: z.number().int(),
+					updated_at: z.string(),
+				}),
+			)
+			.max(5000)
+			.optional(),
 	}),
 };
 
@@ -130,7 +173,17 @@ export function createAdminHandlers(opts: { now?: () => Date } = {}) {
 			const input = adminInputs.importData.parse(ctx.input);
 			await resolveForm(ctx, input.formId);
 			const { invites, registrations } = collections(ctx);
-			return importBuildtreat({ invites, registrations }, input, now());
+			return importBuildtreat(
+				{
+					invites,
+					registrations,
+					sections: ctx.storage.sections as StorageCollection<Section>,
+					photos: ctx.storage.photos as StorageCollection<Photo>,
+					featured: ctx.storage.featured as StorageCollection<Featured>,
+				},
+				input,
+				now(),
+			);
 		},
 	};
 }
