@@ -159,6 +159,29 @@ describe("email broadcasts", () => {
 		await expect(s.broadcasts.retry(s.ctx({ id: first.id }))).rejects.toMatchObject({ status: 400 });
 	});
 
+	it("gives up on a row that keeps failing after 3 attempts, so the rest still go out", async () => {
+		const s = setup();
+		await seed(s);
+		s.email.send.mockImplementation(async (m) => {
+			if (m.to === "alice@example.com") throw new Error("550 mailbox unavailable");
+			s.mail.push(m);
+		});
+		const input = { channel: "email", audience: "confirmed", extras: ["x@example.com"], subject: "S", body: "B" };
+		const first = await s.broadcasts.send(s.ctx(input));
+		expect(first.run).toEqual({ sent: 0, failed: 0, stopped: "SEND_FAILED" });
+		expect((await s.broadcasts.retry(s.ctx({ id: first.id }))).run.stopped).toBe("SEND_FAILED");
+		const third = await s.broadcasts.retry(s.ctx({ id: first.id }));
+		expect(third.run).toEqual({ sent: 1, failed: 1, stopped: null });
+		expect(s.mail.map((m) => m.to)).toEqual(["x@example.com"]);
+		const { broadcast } = await s.broadcasts.get(s.ctx({ id: first.id }));
+		expect(broadcast.recipients[0]).toMatchObject({
+			email: "alice@example.com",
+			status: "failed",
+			attempts: 3,
+			detail: "550 mailbox unavailable (gave up after 3 attempts)",
+		});
+	});
+
 	it("marks a hard refusal failed and keeps going", async () => {
 		const s = setup();
 		await seed(s);

@@ -166,6 +166,13 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 - `broadcasts/retry` resumes from that point. It sends every row that hasn't been sent, including failed ones.
 - A run holds a lease on its broadcast and renews it before every send. Retry is refused (409) while another run holds the lease. A run that has died stops blocking Retry 10 minutes after its last heartbeat. A run that has lost its lease stops (`LEASE_LOST`) without touching the next row.
 - A DM broadcast signs in **before** it snapshots, so a wrong app password never leaves a broadcast behind.
+- **One row can't hold up the run forever.** Each row counts its attempts. Its 3rd failed attempt, even a retryable one, marks it `failed` ("gave up after 3 attempts"), and the run moves on. This covers a provider that throws a plain error for an address that will never work. Retry still tries failed rows once each, so a row given up on during an outage goes out once the outage ends.
+- **Delivery is at-least-once.** A row is marked `sent` after the transport accepts the message. If the Worker dies between the two (or a comail call times out after comail took the mail), the row stays pending, and a later Retry sends it again. None of the transports offers a way to dedupe:
+  - EmDash's `EmailMessage` has no idempotency key;
+  - comail's Send API has none;
+  - `chat.bsky.convo.sendMessage` takes only `convoId` and the message.
+
+  So a recipient can, rarely, get a message twice. They never miss one silently.
 
 **Email providers and failures.** `ctx.email.send()` resolves when the message is delivered and throws when it isn't.
 - By default the plugin treats a thrown error as retryable.

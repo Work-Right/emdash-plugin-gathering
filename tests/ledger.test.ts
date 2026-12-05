@@ -7,7 +7,9 @@ import {
 	getBroadcast,
 	getBroadcastView,
 	listBroadcasts,
+	giveUpAfterAttempts,
 	markRecipient,
+	MAX_ATTEMPTS,
 	RUN_LEASE_MS,
 	releaseRun,
 	renewRun,
@@ -108,6 +110,38 @@ describe("markRecipient", () => {
 		expect(summary!.counts).toEqual({ pending: 0, sent: 2, failed: 1 });
 		const view = await getBroadcastView(c, id);
 		expect(view!.recipients.find((r) => r.key === "did:plc:3")).toMatchObject({ status: "sent", errorCode: null, updatedAt: at });
+	});
+});
+
+describe("attempts", () => {
+	it("counts failed attempts on a row and clears nothing on success", async () => {
+		const c = colls();
+		const { id } = (await createBroadcast(c, input([rcpt(1)]), T0))!;
+		let [row] = await unsentRecipients(c.broadcastRecipients, id);
+		expect(row!.attempts).toBe(0);
+		await markRecipient(c.broadcastRecipients, row!, { ok: false, code: "DOWN", retryable: true }, "t");
+		[row] = await unsentRecipients(c.broadcastRecipients, id);
+		expect(row!.attempts).toBe(1);
+		await markRecipient(c.broadcastRecipients, row!, { ok: true, messageId: null }, "t");
+		const view = await getBroadcastView(c, id);
+		expect(view!.recipients[0]).toMatchObject({ status: "sent", attempts: 2 });
+	});
+
+	it("turns a retryable failure on the last allowed attempt into a hard one", () => {
+		const soft = { ok: false as const, code: "SEND_FAILED", retryable: true, detail: "550 no such user" };
+		expect(MAX_ATTEMPTS).toBe(3);
+		expect(giveUpAfterAttempts({ attempts: 0 }, soft)).toBe(soft);
+		expect(giveUpAfterAttempts({ attempts: 1 }, soft)).toBe(soft);
+		expect(giveUpAfterAttempts({ attempts: 2 }, soft)).toEqual({
+			ok: false,
+			code: "SEND_FAILED",
+			retryable: false,
+			detail: "550 no such user (gave up after 3 attempts)",
+		});
+		// Later Retries try it once more, without stopping the run on it.
+		expect(giveUpAfterAttempts({ attempts: 5 }, soft)).toMatchObject({ retryable: false });
+		const ok = { ok: true as const, messageId: null };
+		expect(giveUpAfterAttempts({ attempts: 9 }, ok)).toBe(ok);
 	});
 });
 

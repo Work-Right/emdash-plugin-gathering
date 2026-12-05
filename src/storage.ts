@@ -89,6 +89,8 @@ export interface BroadcastRecipient extends Recipient {
 	/** Position in the snapshot; runs go in this order. */
 	order: number;
 	status: RecipientStatus;
+	/** Send attempts so far (see ledger MAX_ATTEMPTS). */
+	attempts: number;
 	errorCode: string | null;
 	detail: string | null;
 	messageId: string | null;

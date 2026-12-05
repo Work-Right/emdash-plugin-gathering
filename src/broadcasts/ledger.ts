@@ -62,6 +62,7 @@ export async function createBroadcast(
 			broadcastId: id,
 			order,
 			status: "pending",
+			attempts: 0,
 			errorCode: null,
 			detail: null,
 			messageId: null,
@@ -137,16 +138,37 @@ export async function markRecipient(
 	result: SendResult,
 	now: string,
 ): Promise<void> {
+	const attempts = (row.attempts ?? 0) + 1;
 	const next: BroadcastRecipient = result.ok
-		? { ...row, status: "sent", errorCode: null, detail: null, messageId: result.messageId, updatedAt: now }
+		? { ...row, attempts, status: "sent", errorCode: null, detail: null, messageId: result.messageId, updatedAt: now }
 		: {
 				...row,
+				attempts,
 				status: result.retryable ? "pending" : "failed",
 				errorCode: result.code,
 				detail: result.detail ?? null,
 				updatedAt: now,
 			};
 	await coll.put(rowId(row.broadcastId, row.key), next);
+}
+
+/**
+ * How many times one row may fail retryably before it stops holding up the
+ * run. A provider that throws a plain Error for a permanently bad address
+ * would otherwise stop every Retry at that row forever.
+ */
+export const MAX_ATTEMPTS = 3;
+
+/**
+ * From the last allowed attempt on, a retryable failure counts as a hard
+ * one: the row is marked failed and the run moves on. Retry still tries
+ * failed rows (once each), so a row given up on during a real outage goes
+ * out once the outage is over.
+ */
+export function giveUpAfterAttempts(row: Pick<BroadcastRecipient, "attempts">, result: SendResult): SendResult {
+	if (result.ok || !result.retryable || (row.attempts ?? 0) + 1 < MAX_ATTEMPTS) return result;
+	const note = `gave up after ${MAX_ATTEMPTS} attempts`;
+	return { ...result, retryable: false, detail: result.detail ? `${result.detail} (${note})` : note };
 }
 
 export interface BroadcastSummary extends Broadcast {

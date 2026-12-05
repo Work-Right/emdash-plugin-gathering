@@ -9,6 +9,7 @@ import {
 	createBroadcast,
 	getBroadcast,
 	getBroadcastView,
+	giveUpAfterAttempts,
 	type LedgerCollections,
 	listBroadcasts,
 	markRecipient,
@@ -173,7 +174,7 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 			};
 			return await runBroadcast(
 				worklist,
-				send,
+				async (row) => giveUpAfterAttempts(row, await send(row)),
 				(row, result) => markRecipient(c.broadcastRecipients, row, result, now().toISOString()),
 				() => renewRun(c.broadcasts, id, run, now()),
 			);
