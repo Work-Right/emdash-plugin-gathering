@@ -3,7 +3,7 @@ import type { StorageCollection } from "emdash";
 import { isDid, normalizeHandle } from "./identity.js";
 import { type Invite, type InviteKind, queryAll } from "./storage.js";
 
-const HANDLE_RE = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/;
+export const HANDLE_RE = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/;
 
 export function inviteId(kind: InviteKind, key: string): string {
 	return `${kind}:${key}`;
