@@ -81,7 +81,8 @@ export async function declineRegistration(
  * nor changed, and status never moves: only the registrant confirms or
  * declines, and only the registrant accepts the waiver. On a declined
  * registration, required fields may stay empty (the guest never filled the
- * form in), but answers given must still be valid.
+ * form in), but answers given must still be valid. Edits patch: keys left
+ * out keep their stored answers; send "" or null to clear one.
  */
 export async function editRegistration(
 	coll: Coll,
@@ -89,7 +90,7 @@ export async function editRegistration(
 ): Promise<Result> {
 	const existing = await coll.get(args.did);
 	if (!existing) throw PluginRouteError.notFound("Registration not found.");
-	const { answers, errors } = validateAnswers(args.form, args.raw, {
+	const { answers, errors } = validateAnswers(args.form, { ...existing.answers, ...args.raw }, {
 		skipAgreements: true,
 		skipRequired: existing.status === "declined",
 	});
