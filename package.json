@@ -11,6 +11,7 @@
 		"src"
 	],
 	"license": "MIT",
+	"packageManager": "pnpm@12.16.1",
 	"scripts": {
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit"
