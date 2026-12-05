@@ -1,6 +1,6 @@
 import type { StorageCollection } from "emdash";
 
-import type { FormDefinition } from "./forms/types.js";
+import type { Answers, FormDefinition } from "./forms/types.js";
 
 /**
  * Plugin storage collections. Queries may filter and order only on these
@@ -31,6 +31,26 @@ export interface StoredForm extends FormDefinition {
 	status: FormStatus;
 	/** Bumped on every save; registrations record the version they answered. */
 	version: number;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export type RegistrationStatus = "confirmed" | "declined";
+
+/** One person's answer to the active form, keyed by DID. */
+export interface Registration {
+	did: string;
+	/** Appview-verified handle at the time of the last visitor save. */
+	handle: string | null;
+	formId: string;
+	/** Form version last answered by the registrant. */
+	formVersion: number;
+	status: RegistrationStatus;
+	answers: Answers;
+	/** Agreement field name → document version accepted. */
+	agreements: Record<string, string>;
+	/** When the current agreements were accepted. */
+	agreedAt: string | null;
 	createdAt: string;
 	updatedAt: string;
 }
