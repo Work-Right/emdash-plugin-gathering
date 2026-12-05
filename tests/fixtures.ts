@@ -1,6 +1,6 @@
 import type { KVAccess, StorageCollection } from "emdash";
 
-import type { Broadcast, BroadcastRecipient, Invite, Registration, StoredForm } from "../src/storage.js";
+import type { Broadcast, BroadcastRecipient, Featured, Invite, Photo, Registration, Section, StoredForm } from "../src/storage.js";
 import { createFakeCollection } from "./fake-storage.js";
 
 /** Map-backed KV covering the subset of KVAccess the plugin uses. */
@@ -25,6 +25,9 @@ export interface FakeStorage {
 	registrations: StorageCollection<Registration>;
 	broadcasts: StorageCollection<Broadcast>;
 	broadcastRecipients: StorageCollection<BroadcastRecipient>;
+	sections: StorageCollection<Section>;
+	photos: StorageCollection<Photo>;
+	featured: StorageCollection<Featured>;
 }
 
 export function fakeStorage(): FakeStorage {
@@ -34,6 +37,9 @@ export function fakeStorage(): FakeStorage {
 		registrations: createFakeCollection<Registration>(),
 		broadcasts: createFakeCollection<Broadcast>(),
 		broadcastRecipients: createFakeCollection<BroadcastRecipient>(),
+		sections: createFakeCollection<Section>(),
+		photos: createFakeCollection<Photo>(),
+		featured: createFakeCollection<Featured>(),
 	};
 }
 
@@ -58,6 +64,8 @@ export function fakeCtx(opts: {
 	settings?: Record<string, unknown>;
 	/** Handles every non-appview request (e.g. the DM sender's PDS). */
 	fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+	/** Request URL (query string included); defaults to a fixed plugin URL. */
+	url?: string;
 }) {
 	const handles = opts.handles ?? {};
 	const settings = opts.settings ?? {};
@@ -67,7 +75,7 @@ export function fakeCtx(opts: {
 		kv: opts.kv,
 		user: opts.user ?? undefined,
 		input: opts.input,
-		request: new Request("https://site.test/_emdash/api/plugins/gathering/test"),
+		request: new Request(opts.url ?? "https://site.test/_emdash/api/plugins/gathering/test"),
 		log: { debug() {}, info() {}, warn() {}, error() {} },
 		email: opts.email,
 		settings: {
@@ -81,7 +89,12 @@ export function fakeCtx(opts: {
 					if (!opts.fetch) throw new Error(`unexpected fetch ${url}`);
 					return opts.fetch(url, init);
 				}
-				const actor = new URL(url).searchParams.get("actor") ?? "";
+				const u = new URL(url);
+				if (u.pathname.endsWith("app.bsky.actor.getProfiles")) {
+					const profiles = u.searchParams.getAll("actors").filter((d) => handles[d]).map((did) => ({ did, handle: handles[did] }));
+					return Response.json({ profiles });
+				}
+				const actor = u.searchParams.get("actor") ?? "";
 				const handle = handles[actor];
 				return handle
 					? Response.json({ did: actor, handle })
