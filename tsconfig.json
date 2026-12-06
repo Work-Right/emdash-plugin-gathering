@@ -1,16 +1,27 @@
 {
 	"compilerOptions": {
 		"target": "ES2023",
-		"lib": ["ES2023", "DOM"],
+		"lib": [
+			"ES2023",
+			"DOM",
+			"DOM.Iterable"
+		],
 		"module": "ESNext",
 		"moduleResolution": "Bundler",
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true,
-		"types": ["node"],
+		"types": [
+			"node"
+		],
 		"verbatimModuleSyntax": true,
 		"allowImportingTsExtensions": false,
-		"noEmit": true
+		"noEmit": true,
+		"jsx": "react-jsx"
 	},
-	"include": ["src", "tests", "vitest.config.ts"]
+	"include": [
+		"src",
+		"tests",
+		"vitest.config.ts"
+	]
 }

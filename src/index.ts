@@ -1,6 +1,7 @@
 import type { PluginDescriptor } from "emdash";
 import { definePlugin } from "emdash";
 
+import { ADMIN_PAGES, ADMIN_WIDGETS } from "./admin-config.js";
 import { APPVIEW_HOST } from "./appview.js";
 import { adminInputs, createAdminHandlers } from "./routes/admin.js";
 import { broadcastInputs, createBroadcastHandlers } from "./routes/broadcasts.js";
@@ -61,6 +62,9 @@ export function gatheringPlugin(options: GatheringPluginOptions = {}): PluginDes
 		allowedHosts,
 		storage: STORAGE,
 		settingsSchema: SETTINGS_SCHEMA,
+		adminEntry: "@work-right/emdash-plugin-gathering/admin",
+		adminPages: ADMIN_PAGES,
+		adminWidgets: ADMIN_WIDGETS,
 	};
 }
 
@@ -82,7 +86,7 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 		capabilities: [...CAPABILITIES],
 		allowedHosts,
 		storage: STORAGE,
-		admin: { settingsSchema: SETTINGS_SCHEMA },
+		admin: { settingsSchema: SETTINGS_SCHEMA, pages: ADMIN_PAGES, widgets: ADMIN_WIDGETS },
 		routes: {
 			me: { permission: "content:read", handler: visitor.me },
 			register: { permission: "content:read", input: registerInput, handler: visitor.register },
