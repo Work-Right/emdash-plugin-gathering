@@ -137,6 +137,20 @@ describe("alt, move, delete", () => {
 		expect(await deleteSection(s, s.bucket, sid)).toBe(true);
 		expect(s.bucket.objects.has(id)).toBe(false);
 	});
+	it("cleans up an upload that lands between the section delete's photo read and its delete", async () => {
+		const s = setup();
+		const sid = await section(s);
+		let lateId = "";
+		const del = s.sections.delete.bind(s.sections);
+		s.sections.delete = async (id) => {
+			// The upload completes here: its section check still passes.
+			lateId = await addPhoto(s, s.bucket, sid, prepared(), "t");
+			return del(id);
+		};
+		expect(await deleteSection(s, s.bucket, sid)).toBe(true);
+		expect(lateId).not.toBe("");
+		expect([await s.photos.get(lateId), s.bucket.objects.has(lateId)]).toEqual([null, false]);
+	});
 	it("without a bucket, only a section with no photos can be deleted", async () => {
 		const s = setup();
 		const withPhoto = await section(s);

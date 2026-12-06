@@ -166,14 +166,22 @@ export async function deleteSection(
 	bucket: PhotoBucket | null,
 	sectionId: string,
 ): Promise<boolean | "has-photos"> {
-	const ids = ((await photosFor(c.photos, [sectionId])).get(sectionId) ?? []).map((p) => p.id);
-	if (ids.length) {
-		if (!bucket) return "has-photos";
-		// Objects first, so an R2 failure leaves the rows to find them by on retry.
-		await bucket.delete(ids);
+	const photoIds = async () => ((await photosFor(c.photos, [sectionId])).get(sectionId) ?? []).map((p) => p.id);
+	// Objects first, so an R2 failure leaves the rows to find them by on retry.
+	const removePhotos = async (b: PhotoBucket, ids: string[]) => {
+		if (!ids.length) return;
+		await b.delete(ids);
 		await c.photos.deleteMany(ids);
-	}
-	return c.sections.delete(sectionId);
+	};
+	const ids = await photoIds();
+	if (ids.length && !bucket) return "has-photos";
+	if (bucket) await removePhotos(bucket, ids);
+	const deleted = await c.sections.delete(sectionId);
+	// An upload may have written its row after the read above and checked the
+	// section before it was deleted. Sweep again; an upload that writes after
+	// this sees the section gone and rolls itself back (addPhoto).
+	if (deleted && bucket) await removePhotos(bucket, await photoIds());
+	return deleted;
 }
 
 /** The photo, if this viewer may see it; null (a 404 to the caller) otherwise. */
