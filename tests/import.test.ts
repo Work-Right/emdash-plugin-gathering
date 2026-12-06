@@ -203,6 +203,14 @@ describe("importBuildtreat: site content", () => {
 		expect(await s.featured.get(A)).toEqual({ blurb: "Builds feeds", shown: true, position: 2, updatedAt: "2026-11-05T00:00:00Z" });
 	});
 
+	it("trims photo alt text and caps it at 300 characters, with a note", async () => {
+		const s = setup();
+		const long = ` ${"a".repeat(310)} `;
+		const res = await importBuildtreat(s, { ...site(), photos: [{ ...site().photos![0]!, alt: long }] }, "now");
+		expect((await s.photos.get(P1))!.alt).toBe("a".repeat(300));
+		expect(res.notes).toContain(`photo ${P1}: alt text cut to 300 characters`);
+	});
+
 	it("is insert-only for site content too", async () => {
 		const s = setup();
 		await importBuildtreat(s, site(), "now");

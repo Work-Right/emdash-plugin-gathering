@@ -185,7 +185,12 @@ function stripWebp(b: Uint8Array): Uint8Array<ArrayBuffer> | 'animated' | null {
 		}
 		i = end;
 	}
-	if (!keep.length) return null;
+	// Metadata and a VP8X header alone aren't an image: require the bitstream.
+	const hasBitstream = keep.some((piece) => {
+		const fourcc = String.fromCharCode(at(piece, 0), at(piece, 1), at(piece, 2), at(piece, 3));
+		return fourcc === 'VP8 ' || fourcc === 'VP8L';
+	});
+	if (!hasBitstream) return null;
 	const body = concat(keep);
 	const out = new Uint8Array(12 + body.length);
 	out.set(b.subarray(0, 12));

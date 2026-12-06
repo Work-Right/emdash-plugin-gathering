@@ -5,6 +5,7 @@ import { isDid, normalizeHandle } from "./identity.js";
 import { inviteId } from "./invites.js";
 import { validateBlurb } from "./site/featured.js";
 import { isPhotoType } from "./site/photo-types.js";
+import { ALT_MAX } from "./site/photos.js";
 import { validateSection } from "./site/sections.js";
 import type { Featured, Invite, Photo, Registration, Section } from "./storage.js";
 
@@ -212,11 +213,14 @@ function siteRows(input: BuildtreatExport, notes: string[]) {
 			notes.push(`skipped photo ${row.id}: unknown type ${JSON.stringify(row.content_type)}`);
 			continue;
 		}
+		// Same rule as photos/alt: trimmed, at most ALT_MAX characters.
+		const alt = row.alt.trim().slice(0, ALT_MAX);
+		if (alt.length < row.alt.trim().length) notes.push(`photo ${row.id}: alt text cut to ${ALT_MAX} characters`);
 		photos.push({
 			id: row.id,
 			data: {
 				sectionId: importedSectionId(row.section_id),
-				alt: row.alt,
+				alt,
 				width: row.width,
 				height: row.height,
 				contentType: row.content_type,

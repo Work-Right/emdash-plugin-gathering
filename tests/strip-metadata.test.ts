@@ -191,6 +191,11 @@ describe('stripMetadata — WebP', () => {
 		expect(new DataView(out.buffer, out.byteOffset).getUint32(4, true)).toBe(out.length - 8);
 	});
 
+	it('rejects a WebP with no VP8 or VP8L bitstream', () => {
+		expect(stripReason(riff(vp8x(0x10), wchunk('ALPH', [3, 4]), wchunk('EXIF', [1, 2])), 'image/webp')).toEqual({ reason: 'unreadable' });
+		expect(stripReason(riff(vp8x(0)), 'image/webp')).toEqual({ reason: 'unreadable' });
+	});
+
 	it('rejects animated WebPs (animation flag, ANIM or ANMF)', () => {
 		expect(stripMetadata(riff(vp8x(0x02), VP8), 'image/webp')).toBeNull();
 		expect(stripMetadata(riff(vp8x(0), wchunk('ANIM', [0, 0, 0, 0, 0, 0]), VP8), 'image/webp')).toBeNull();
