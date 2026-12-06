@@ -130,7 +130,7 @@ function Invites() {
 							{rows.map((row) => {
 								const who = row.invite.handle ?? row.invite.did ?? row.id;
 								return (
-									<tr key={row.id} className="border-b last:border-0">
+									<tr key={row.id} className="border-b">
 										<td className="p-3">{row.invite.handle ?? "—"}</td>
 										<td className="p-3 font-mono text-xs">{row.invite.did ?? <span className="text-kumo-subtle">Not signed in yet</span>}</td>
 										<td className="p-3">{formatDateTime(row.invite.createdAt)}</td>

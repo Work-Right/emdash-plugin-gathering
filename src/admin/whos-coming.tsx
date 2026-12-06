@@ -37,7 +37,9 @@ function Row({ a, max, index, shownCount, onChanged, onError }: { a: Attendee; m
 				</div>
 				<Checkbox label={`Show ${who} on the site`} checked={a.shown} onCheckedChange={(shown) => void save({ shown }, shown ? `${who} is on the site.` : `${who} is hidden.`)} />
 				<div className="flex items-end gap-2">
-					<Input label={`Blurb for ${who}`} value={blurb} placeholder="What they're building, in one line" onChange={(e) => setBlurb(e.target.value)} aria-invalid={length > max} />
+					<div className="flex-1">
+						<Input label={`Blurb for ${who}`} value={blurb} placeholder="What they're building, in one line" onChange={(e) => setBlurb(e.target.value)} aria-invalid={length > max} />
+					</div>
 					<Button size="sm" icon={<FloppyDisk aria-hidden="true" />} aria-label={`Save blurb for ${who}`} disabled={blurb === a.blurb || length > max} onClick={() => void save({ blurb }, "Blurb saved.")}>
 						Save
 					</Button>

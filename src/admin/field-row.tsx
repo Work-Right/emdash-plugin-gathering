@@ -133,7 +133,7 @@ export function FieldRow({
 	return (
 		<div className="space-y-3 rounded-lg border p-3" aria-label={`Field ${position}: ${display}`} role="group">
 			<div className="flex items-start gap-3">
-				<span className="text-kumo-subtle w-8 pt-7 text-center font-mono text-xs">{position}</span>
+				<span className="text-kumo-subtle w-8 pt-8 text-center font-mono text-xs">{position}</span>
 				<div className="grid flex-1 grid-cols-2 gap-3">
 					<Input label="Label" value={field.label} onChange={(e) => setLabel(e.target.value)} />
 					<Input label="Name" value={field.name} onChange={(e) => onChange({ name: e.target.value })} description="The answer key in exports." />
@@ -157,7 +157,7 @@ export function FieldRow({
 				</div>
 			</div>
 
-			<div className="ms-11 grid grid-cols-2 gap-3">
+			<div className="ms-8 grid grid-cols-2 gap-3">
 				{field.type !== "heading" ? <Checkbox label="Required" checked={field.required} onCheckedChange={(c) => onChange({ required: c })} /> : null}
 				{WITH_PLACEHOLDER.has(field.type) ? <Input label="Placeholder" value={field.placeholder ?? ""} onChange={(e) => onChange({ placeholder: e.target.value || undefined })} /> : null}
 				{field.type !== "hidden" && field.type !== "heading" ? (
@@ -181,7 +181,7 @@ export function FieldRow({
 			</div>
 
 			{field.type === "agreement" ? (
-				<fieldset className="ms-11 space-y-2">
+				<fieldset className="ms-8 space-y-2">
 					<legend className="text-sm font-medium">Agreement document</legend>
 					<Input label="Agreement title" value={field.agreement?.title ?? ""} onChange={(e) => onChange({ agreement: { title: e.target.value, body: field.agreement?.body ?? "", version: field.agreement?.version ?? "" } })} />
 					<InputArea label="Agreement text" description="Markdown." rows={6} value={field.agreement?.body ?? ""} onChange={(e) => onChange({ agreement: { title: field.agreement?.title ?? "", body: e.target.value, version: field.agreement?.version ?? "" } })} />
@@ -195,13 +195,13 @@ export function FieldRow({
 			) : null}
 
 			{WITH_OPTIONS.has(field.type) ? (
-				<div className="ms-11">
+				<div className="ms-8">
 					<OptionsEditor options={field.options ?? []} fieldLabel={field.label} onChange={(options) => onChange({ options })} />
 				</div>
 			) : null}
 
 			{field.type !== "heading" ? (
-				<div className="ms-11 grid grid-cols-3 gap-3">
+				<div className="ms-8 grid grid-cols-3 gap-3">
 					<Select
 						label="Show when"
 						hideLabel={false}
@@ -229,7 +229,7 @@ export function FieldRow({
 				</div>
 			) : null}
 			{!conditionValid ? (
-				<p role="alert" className="text-kumo-danger ms-11 text-sm">
+				<p role="alert" className="text-kumo-danger ms-8 text-sm">
 					This field depends on “{field.condition?.field}”, which must come before it. Move it up, or change the condition.
 				</p>
 			) : null}

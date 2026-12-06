@@ -382,7 +382,7 @@ function FormBuilder() {
 							{list.forms.map(({ id, form }) => {
 								const active = id === list.activeFormId;
 								return (
-									<tr key={id} className="border-b last:border-0">
+									<tr key={id} className="border-b">
 										<td className="p-3">
 											<div className="font-medium">{form.name}</div>
 											<div className="text-kumo-subtle font-mono text-xs">{form.slug}</div>

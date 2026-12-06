@@ -186,7 +186,7 @@ function Registrations() {
 								</thead>
 								<tbody>
 									{ledger.registrations.map((r) => (
-										<tr key={r.did} className="border-b last:border-0">
+										<tr key={r.did} className="border-b">
 											<td className="p-3">
 												<div>{who(r)}</div>
 												{r.handle ? <div className="text-kumo-subtle font-mono text-xs">{r.did}</div> : null}

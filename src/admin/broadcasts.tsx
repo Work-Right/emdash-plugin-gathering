@@ -289,7 +289,7 @@ function History({ items, onChanged }: { items: Summary[]; onChanged: (message: 
 					<tbody>
 						{items.map((b) => (
 							<React.Fragment key={b.id}>
-								<tr className="border-b last:border-0">
+								<tr className="border-b">
 									<td className="p-3">
 										<div>{formatDateTime(b.createdAt)}</div>
 										<Badge variant="secondary">{b.channel === "email" ? "Email" : "DM"}</Badge>
