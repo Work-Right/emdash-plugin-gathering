@@ -4,14 +4,14 @@ Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). G
 
 It's a **native** EmDash plugin (in-process). Sandboxed plugins can't see who the visitor is on routes visitors call, and this plugin needs to.
 
-Status: **0.3, Phase 3.**
+Status: **0.4, Phase 4.**
 
 | Area | Status |
 |---|---|
 | Invites, late passes, registration form engine, registrations, CSV export, buildtreat import | Done |
 | Broadcasts (email and Bluesky DM) | Done |
 | Invited and hidden sections, private photos, who's coming | Done |
-| React admin pages | Not yet |
+| Admin pages in EmDash's admin | Done |
 
 ## Install
 
@@ -55,6 +55,26 @@ Without the binding, photo upload and delete return 503 and the photo route retu
 Settings (Admin → Plugins → gathering):
 - `dmHandle`: the handle broadcast DMs are sent from.
 - `dmAppPassword`: a secret, encrypted with `EMDASH_ENCRYPTION_KEY`. Create it on that account with **"Allow access to your direct messages"** checked.
+
+## Admin pages
+
+The plugin adds a **Gathering** folder to EmDash's admin sidebar, under Plugins, plus a dashboard widget.
+
+| Page | Who | What |
+|---|---|---|
+| Invites | Admin | Allowlist and late passes. Paste handles or DIDs in bulk; skipped entries are listed. Remove asks first. |
+| Registrations | Admin | Counts and the ledger. **Edit** opens a per-registrant editor built from the form; field errors show in place. **Download CSV** fetches the export with `apiFetch`. |
+| Registration form | Admin | The form builder, adapted from `@emdash-cms/plugin-forms` (see License). Saving uses the revision you opened; if someone else saved first, a banner offers their version. **Make active** is a separate, confirmed action. |
+| Broadcasts | Admin | Compose email or a Bluesky DM: audience (with per-channel counts), people added by hand, and a test send. Each new message carries one `requestId`, so a resubmit can't send twice. History shows each recipient's status, with **Retry**. |
+| Invite-only content | Editor | Sections and dated updates, plus their photos. Reorder with buttons, and saving uses the revision. Photos upload one file per request, are checked against 8 MB and the allowed types before sending, and preview through `apiFetch`. |
+| Who's coming | Admin | Show confirmed registrants on the site, write their blurbs (140 characters, live counter) and order the cards. |
+| Widget: Registrations | Admin | The active form's confirmed and declined counts. |
+
+**EmDash shows plugin pages to every admin user, whatever their role.** Plugin nav items carry no minimum role, and the plugin page route has no role guard (checked on 1.7.0, both in the source and in a browser). So an Editor sees all six pages in the sidebar. Each Admin-only page reads the user's role from `/_emdash/api/auth/me` and shows "You don't have access to this page" instead of the tools. The routes refuse Editors with 403 either way.
+
+Requirements: the pages use the components and versions EmDash's admin ships (`@cloudflare/kumo` 2.19, `@phosphor-icons/react` 2.1, React 18 or 19). These are peer dependencies that a normal EmDash install already provides. The admin's stylesheet is precompiled, so the pages use only Tailwind classes it defines.
+
+Accessibility: every input has a label, errors are announced (`role="alert"`), progress is announced politely (`role="status"`), and reordering uses buttons with names like "Move Schedule up".
 
 ## Identity model
 
@@ -300,6 +320,8 @@ Route handlers are plain functions over `RouteContext`:
 - `createVisitorHandlers({ now })`, `createAdminHandlers({ now })` and `createBroadcastHandlers({ now, dmPds })` take a clock so tests can control it;
 - `createSiteHandlers({ now, photosBinding, bucket })` also takes the photo bucket, so tests use a Map-backed one.
 
+Admin pages live in `src/admin/` (`adminEntry` is `@work-right/emdash-plugin-gathering/admin`). Their tests in `tests/admin/` run under jsdom with `@testing-library/react`. Like plugin-forms' tests, they use a DOM stand-in for kumo (`tests/admin/setup.tsx`) and a stubbed EmDash API (`tests/admin/harness.ts`).
+
 ## License
 
-MIT. The field model is adapted from `@emdash-cms/plugin-forms` (MIT, © the EmDash contributors).
+MIT. The field model and the admin form editor (`src/admin/form-builder.tsx`, `src/admin/field-row.tsx`) are adapted from `@emdash-cms/plugin-forms` (MIT, © the EmDash contributors).

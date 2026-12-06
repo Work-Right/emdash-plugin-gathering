@@ -173,6 +173,11 @@ lives in buildtreat:
   DM PDS is a plugin option, `dmPds`, because its host must be in the static
   `allowedHosts`. `src/index.ts` wires both into `definePlugin` and exports the
   `gatheringPlugin()` descriptor for `astro.config.mjs`.
+- **Admin pages in `src/admin/`** (React, kumo, Phosphor) are wired through
+  `adminEntry` plus `ADMIN_PAGES` and `ADMIN_WIDGETS` in `src/admin-config.ts`,
+  the same pattern as EmDash's `packages/plugins/forms`. They call routes
+  through `src/admin/api.ts`, which wraps `apiFetch` from
+  `emdash/plugin-utils` to add the CSRF header.
 - **Identity is the DID.** `src/identity.ts` `didFromUser()` is the only
   place the plugin learns who the visitor is. It parses Atmosphere Login's
   synthetic `did-…@atproto.invalid` email, because EmDash doesn't expose
@@ -242,6 +247,18 @@ pnpm typecheck   # tsc --noEmit
   stripped bytes. The 8 MiB photo cap is also EmDash's route body cap.
 - **No regex validation in forms.** Organizer-written patterns would run on
   guest input in the site Worker (ReDoS). Don't bring `pattern` back.
+- **Admin page access.** EmDash shows every plugin page to every admin
+  user (no `minRole` on plugin nav items, and no guard on the plugin page
+  route, as of 1.7.0). Wrap each page in `RequireRole` with the minimum
+  role its routes need; the routes still enforce it. Keep the page list in
+  `src/admin-config.ts` in sync with `src/admin/index.tsx` (a test pins
+  it).
+- **Admin CSS is precompiled.** Use kumo components and only Tailwind
+  classes EmDash's `styles.css` defines. Check new classes against the
+  scratch site's compiled stylesheet (`ms-11`, `pt-7` and `last:border-0`
+  weren't there).
+- **One `requestId` per broadcast compose.** It's the idempotency key;
+  renew it only after a send goes out (or comes back "already sent").
 - **Upstream EmDash contributions go through Bryan.** EmDash's AI policy
   forbids agents from opening design PRs, issues or discussion comments.
 
@@ -272,6 +289,12 @@ To capture a new decision: `/decision` (slash command).
 - Set plugin settings (including secrets) with
   `PUT /_emdash/api/admin/plugins/<id>/settings` and `{ "values": { … } }`.
   The site's `.env` already holds an `EMDASH_ENCRYPTION_KEY`.
+- Screenshotting the admin: Playwright with the cached Chromium
+  (`~/Library/Caches/ms-playwright/chromium-1234/…`, pass `executablePath`).
+  Every page load shows a "Welcome to EmDash" dialog until you click
+  "Get Started". To test as an Editor, set the dev user's `role` to 40 in
+  the local D1 SQLite (`.wrangler/state/v3/d1/…`, `users` table), sign in
+  again with dev-bypass, then set it back to 50.
 - In a scratch EmDash site, signing in a second user with a copied cookie
   jar regenerates the session and logs the first user out. Keep a separate
   jar per user.

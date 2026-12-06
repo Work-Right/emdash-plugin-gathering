@@ -32,6 +32,26 @@ describe("plugin wiring", () => {
 		expect(() => createPlugin({ photosBinding: "" })).toThrow(/photosBinding/);
 	});
 
+	it("declares the admin pages, grouped, with the widget, on both the descriptor and the plugin", () => {
+		const pages = [
+			{ path: "/invites", label: "Invites", icon: "users", group: "Gathering" },
+			{ path: "/registrations", label: "Registrations", icon: "list", group: "Gathering" },
+			{ path: "/form", label: "Registration form", icon: "document", group: "Gathering" },
+			{ path: "/broadcasts", label: "Broadcasts", icon: "bell", group: "Gathering" },
+			{ path: "/content", label: "Invite-only content", icon: "image", group: "Gathering" },
+			{ path: "/whos-coming", label: "Who's coming", icon: "star", group: "Gathering" },
+		];
+		const widgets = [{ id: "registrations", title: "Registrations", size: "third" }];
+		expect(gatheringPlugin()).toMatchObject({
+			adminEntry: "@work-right/emdash-plugin-gathering/admin",
+			adminPages: pages,
+			adminWidgets: widgets,
+		});
+		const plugin = createPlugin() as unknown as { admin: { pages: unknown; widgets: unknown } };
+		expect(plugin.admin.pages).toEqual(pages);
+		expect(plugin.admin.widgets).toEqual(widgets);
+	});
+
 	it("declares the settings schema on the plugin's admin", () => {
 		const plugin = createPlugin() as unknown as { admin: { settingsSchema: Record<string, { type: string }> } };
 		expect(plugin.admin.settingsSchema.dmAppPassword!.type).toBe("secret");
