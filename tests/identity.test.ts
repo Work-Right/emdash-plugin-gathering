@@ -41,6 +41,10 @@ describe("didFromUser", () => {
 	it("ignores ordinary EmDash user ids (ULIDs) and refuses malformed DIDs in the id", () => {
 		expect(didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "someone@example.com" }, ON)).toBeNull();
 		expect(didFromUser({ id: "did:plc:not-base32!", email: "x@example.com" }, ON)).toBeNull();
+		// did:plc ids are exactly 24 base32 characters.
+		expect(didFromUser({ id: "did:plc:a", email: "" }, ON)).toBeNull();
+		expect(didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oizz", email: "" }, ON)).toBeNull();
+		expect(didFromUser({ email: "did-plc-abc@atproto.invalid" })).toBeNull();
 		expect(
 			didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "did-plc-ewvi7nxzyoun6zhxrhs64oiz@atproto.invalid" }),
 		).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");

@@ -43,7 +43,7 @@ export function isDid(value: string): boolean {
 
 /** A well-formed did:plc (base32 id) or did:web. */
 function strictDid(value: string): string | null {
-	if (/^did:plc:[a-z2-7]+$/i.test(value)) return value;
+	if (/^did:plc:[a-z2-7]{24}$/i.test(value)) return value;
 	if (/^did:web:[a-z0-9.%-]+(?::[a-z0-9._%-]+)*$/i.test(value)) return value;
 	return null;
 }
@@ -64,7 +64,7 @@ export function didFromUser(
 	if (method.toLowerCase() === "plc") {
 		// did:plc identifiers are base32 and never contain '-' or ':'.
 		const did = `did:plc:${id}`;
-		return /^did:plc:[a-z2-7]+$/i.test(did) ? did : null;
+		return /^did:plc:[a-z2-7]{24}$/i.test(did) ? did : null;
 	}
 	// did:web: ':' (port/path separators) and '-' both became '-'. Only an
 	// id without '-' round-trips unambiguously.
