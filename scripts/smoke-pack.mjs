@@ -11,8 +11,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-// Inside the repo so the peers (emdash, react, kumo) resolve from the repo's node_modules.
-const scratch = mkdtempSync(join(root, ".smoke-"));
+// Under the repo's node_modules, so the peers (emdash, react, kumo) resolve
+// from it, and a run killed before the cleanup leaves nothing git can see.
+mkdirSync(join(root, "node_modules"), { recursive: true });
+const scratch = mkdtempSync(join(root, "node_modules", ".smoke-"));
 
 function fail(msg) {
 	console.error(`smoke: ${msg}`);

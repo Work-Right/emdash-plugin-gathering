@@ -63,4 +63,12 @@ jobs:
       - run: npm install -g npm@^11.5.1
 
       # prepack rebuilds dist/. Provenance is automatic with trusted publishing.
-      - run: npm publish --access public
+      # A prerelease (0.6.0-rc.1) goes out under "next", so it never becomes
+      # what a plain `pnpm add emdash-plugin-gathering` installs.
+      - name: Publish
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          case "$version" in
+            *-*) npm publish --access public --tag next ;;
+            *) npm publish --access public ;;
+          esac

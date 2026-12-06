@@ -1,5 +1,21 @@
 [
   {
+    "hash": "7477c9f28df72163a0daac650b9cdd2680078c36",
+    "short_hash": "7477c9f",
+    "author": "Bryan Guffey",
+    "date": "2026-12-06T15:43:34-08:00",
+    "message": "docs: unscoped package names, packaging notes, releasing steps\n\n- README: install as emdash-plugin-gathering, point at the unscoped\n  emdash-plugin-comail, document build/smoke and a Releasing section\n- CLAUDE.md: npm name, pack-then-install for scratch sites, packaging\n  hot spots (compiled admin entry, PACKAGE_NAME/VERSION, smoke scope)\n- CHANGELOG: start one, with 0.5.0 and the unreleased packaging fix\n\nRefs #13\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+    "files_changed": 3
+  },
+  {
+    "hash": "407d97691632778027f9206ee5a20bd5a72ca567",
+    "short_hash": "407d976",
+    "author": "Bryan Guffey",
+    "date": "2026-12-06T15:43:23-08:00",
+    "message": "fix: publish compiled dist as unscoped emdash-plugin-gathering\n\nThe package exported raw .ts from src/, which Node refuses to load under\nnode_modules, and its relative .js specifiers only exist after a build.\nThe @work-right npm scope also doesn't exist.\n\n- tsc emits dist/ (JS, .d.ts, maps) for both entries; the admin entry is\n  compiled with react-jsx so sites need no JSX/TS setup for it\n- exports {types, import, default} -> dist, files [dist, src], engines,\n  sideEffects, keywords, repository, prepack: pnpm build\n- name emdash-plugin-gathering; entrypoint and adminEntry derive from\n  PACKAGE_NAME, and a test pins PACKAGE_NAME/VERSION to package.json\n- pnpm smoke packs the tarball, installs it in a scratch node_modules\n  (with its own package.json so Node's self-reference can't shortcut to\n  the repo), and imports both entries by name in plain Node; CI runs it\n- release.yml: tag-triggered npm trusted publishing, tag must match the\n  version and be on main; pnpm/action-setup pinned by SHA\n\nRefs #13\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+    "files_changed": 9
+  },
+  {
     "hash": "a302a8106e3c94ae1e4d27c8a08bad06d4371d5c",
     "short_hash": "a302a81",
     "author": "Bryan Guffey",

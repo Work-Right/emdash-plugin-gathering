@@ -233,9 +233,13 @@ pnpm smoke       # pack + load both entries from the tarball in plain Node
 - `PACKAGE_NAME` and `VERSION` in `src/index.ts` must equal `package.json`'s
   `name` and `version`; a test enforces both. The descriptor's
   `entrypoint` and `adminEntry` are built from `PACKAGE_NAME`.
-- The smoke probe lives in a scratch dir with its own `package.json`.
-  Without it, Node's package self-reference resolves the name to the repo's
-  own `dist/`, and the test passes without touching the tarball.
+- The smoke probe lives in a scratch dir under `node_modules/` (gitignored,
+  so a killed run leaves nothing to commit) with its own `package.json`.
+  Without that `package.json`, Node's package self-reference resolves the
+  name to the repo's own `dist/`, and the test passes without touching the
+  tarball.
+- `release.yml` publishes a version with a `-` (a prerelease) under the
+  `next` dist-tag, everything else under `latest`.
 
 ### Hot zones
 
