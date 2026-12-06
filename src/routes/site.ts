@@ -256,13 +256,14 @@ export function createSiteHandlers(
 			const input = siteInputs.sectionsDelete.parse(ctx.input);
 			const c = collections(ctx);
 			const photoIds = ((await photosFor(c.photos, [input.id])).get(input.id) ?? []).map((p) => p.id);
+			// Tombstones first, so re-running the buildtreat import can't bring these back
+			// even if the delete half-succeeds.
+			if (await c.sections.exists(input.id)) await addTombstones(ctx.kv, [input.id, ...photoIds]);
 			const result = await deleteSection(c, await getBucket(), input.id);
 			if (result === "has-photos") {
 				throw new PluginRouteError("NOT_CONFIGURED", "Photo storage is unavailable, so a section with photos can't be deleted yet.", 503);
 			}
 			if (!result) throw PluginRouteError.notFound("Section not found.");
-			// So re-running the buildtreat import doesn't bring them back.
-			await addTombstones(ctx.kv, [input.id, ...photoIds]);
 			return { deleted: true };
 		},
 
@@ -295,8 +296,9 @@ export function createSiteHandlers(
 		async photosDelete(ctx: RouteContext) {
 			const input = siteInputs.photosDelete.parse(ctx.input);
 			const bucket = await requireBucket();
-			if (!(await deletePhoto(collections(ctx).photos, bucket, input.id))) throw PluginRouteError.notFound("Photo not found.");
-			await addTombstones(ctx.kv, [input.id]);
+			const photos = collections(ctx).photos;
+			if (await photos.exists(input.id)) await addTombstones(ctx.kv, [input.id]);
+			if (!(await deletePhoto(photos, bucket, input.id))) throw PluginRouteError.notFound("Photo not found.");
 			return { deleted: true };
 		},
 

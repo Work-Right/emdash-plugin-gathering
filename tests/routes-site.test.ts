@@ -298,4 +298,18 @@ describe("re-running the import after deletes", () => {
 		);
 		expect([await s.storage.sections.get("bt-3"), await s.storage.photos.get(P1), await s.storage.photos.get(P2)]).toEqual([null, null, null]);
 	});
+
+	it("tombstones before deleting, one key per id, and none for something that doesn't exist", async () => {
+		const s = setup();
+		const ids = await seed(s);
+		s.bucket.failPut = false;
+		const failing = createSiteHandlers({
+			bucket: async () => ({ ...s.bucket, delete: async () => { throw new Error("R2 down"); } }),
+		});
+		await expect(failing.sectionsDelete(s.ctx({ id: ids.invited }, EDITOR))).rejects.toThrow("R2 down");
+		const keys = (await s.kv.list("import:deleted:")).map((e) => e.key).sort();
+		expect(keys).toEqual([`import:deleted:${ids.captioned}`, `import:deleted:${ids.invited}`, `import:deleted:${ids.uncaptioned}`].sort());
+		await expect(s.site.photosDelete(s.ctx({ id: "nope" }, EDITOR))).rejects.toMatchObject({ status: 404 });
+		expect(await s.kv.list("import:deleted:nope")).toEqual([]);
+	});
 });

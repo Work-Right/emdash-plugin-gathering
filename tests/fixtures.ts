@@ -4,7 +4,7 @@ import type { Broadcast, BroadcastRecipient, Featured, Invite, Photo, Registrati
 import { createFakeCollection } from "./fake-storage.js";
 
 /** Map-backed KV covering the subset of KVAccess the plugin uses. */
-export function fakeKv(): Pick<KVAccess, "get" | "set" | "delete"> {
+export function fakeKv(): Pick<KVAccess, "get" | "set" | "delete" | "list"> {
 	const store = new Map<string, unknown>();
 	return {
 		async get<T>(key: string) {
@@ -15,6 +15,9 @@ export function fakeKv(): Pick<KVAccess, "get" | "set" | "delete"> {
 		},
 		async delete(key: string) {
 			return store.delete(key);
+		},
+		async list(prefix = "") {
+			return [...store.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) }));
 		},
 	};
 }

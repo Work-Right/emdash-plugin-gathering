@@ -5,18 +5,18 @@ import type { KVAccess } from "emdash";
  * is insert-only with stable ids, so without these a re-run would bring a
  * deleted section back (and photos whose R2 objects are already gone).
  * The import skips any id listed here.
+ *
+ * One KV key per id (`import:deleted:<id>`), so concurrent deletes never
+ * overwrite each other's entries.
  */
-export const TOMBSTONES_KEY = "import:deleted";
+export const TOMBSTONE_PREFIX = "import:deleted:";
 
-type Kv = Pick<KVAccess, "get" | "set">;
-
-export async function tombstones(kv: Kv): Promise<Set<string>> {
-	return new Set((await kv.get<string[]>(TOMBSTONES_KEY)) ?? []);
+export async function tombstones(kv: Pick<KVAccess, "list">): Promise<Set<string>> {
+	const entries = await kv.list(TOMBSTONE_PREFIX);
+	return new Set(entries.map((e) => e.key.slice(TOMBSTONE_PREFIX.length)));
 }
 
-export async function addTombstones(kv: Kv, ids: string[]): Promise<void> {
-	if (!ids.length) return;
-	const current = await tombstones(kv);
-	for (const id of ids) current.add(id);
-	await kv.set(TOMBSTONES_KEY, [...current]);
+/** Call before deleting: a tombstone for something still there is harmless. */
+export async function addTombstones(kv: Pick<KVAccess, "set">, ids: string[]): Promise<void> {
+	for (const id of ids) await kv.set(`${TOMBSTONE_PREFIX}${id}`, true);
 }
