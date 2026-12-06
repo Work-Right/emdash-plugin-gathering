@@ -198,14 +198,16 @@ function Waitlist({ onPromoted }: { onPromoted: () => void }) {
 		setBusy(true);
 		setError(null);
 		setNote(null);
+		let message: string | null = null;
 		try {
-			setNote(await run());
+			message = await run();
 		} catch (e) {
 			setError(messageOf(e, "That didn't work."));
-		} finally {
-			setBusy(false);
 		}
+		// Refresh first, so the note never sits over a stale row.
 		await load();
+		setNote(message);
+		setBusy(false);
 	};
 
 	const promote = (entry: WaitlistEntry) => {
