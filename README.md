@@ -78,8 +78,23 @@ Accessibility: every input has a label, errors are announced (`role="alert"`), p
 
 ## Identity model
 
-- **Guests sign in with Atmosphere Login** (`@emdash-cms/auth-atproto`) and become Subscribers. Every decision is keyed by **DID**.
-- **The plugin reads the DID from the user's email.** EmDash doesn't expose a user's linked atproto DID to plugins yet. Atmosphere Login stores atproto users with the synthetic email `did-<method>-<id>@atproto.invalid`, so `didFromUser()` recovers the DID from that.
+Every decision is keyed by **DID**. `didFromUser()` gets it from one of two places:
+
+- **A guest signed in by the site itself (opt-in, recommended).** Atmosphere Login asks for broad account access (`atproto transition:generic`), only admits listed accounts, and always lands in the admin. A site can instead run its own identity-only atproto OAuth (`scope: "atproto"`) for guests, register the plugin with `gatheringPlugin({ siteGuests: true })`, and call the plugin's guest routes **in-process**:
+  ```ts
+  import { withEmDashRuntime } from "emdash/middleware";
+  await withEmDashRuntime((rt) =>
+  	rt.handlePluginApiRoute("gathering", "GET", "/me", request, {
+  		id: verifiedDid, // the caller id IS the DID
+  		email: "",
+  		name: handle,
+  		role: 10,
+  		createdAt: new Date(),
+  	}),
+  );
+  ```
+  With `siteGuests: true`, the plugin trusts a DID-shaped caller id because it can't be forged from a browser: EmDash's HTTP dispatch sets the caller only from a real EmDash session, and EmDash user ids are ULIDs, never DIDs. Only server code in the site's own worker can supply one, so **only turn it on if every in-process call you write passes a DID it verified itself.** Without the option, a DID-shaped caller id is ignored. buildersretre.at does this; see its `emdash/` folder.
+- **An Atmosphere Login user.** EmDash doesn't expose a user's linked atproto DID to plugins yet. Atmosphere Login stores atproto users with the synthetic email `did-<method>-<id>@atproto.invalid`, so `didFromUser()` recovers the DID from that.
   - `did:plc` always works.
   - A `did:web` whose id contains `-` can't be recovered unambiguously, so it's refused.
 - **Never add `atproto.invalid` to EmDash's self-signup allowed domains.** Only Admins can change a user's email, so the synthetic address is trustworthy as long as that rule holds.

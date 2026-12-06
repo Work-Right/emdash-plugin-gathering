@@ -19,6 +19,36 @@ describe("isDid", () => {
 });
 
 describe("didFromUser", () => {
+	const ON = { siteGuests: true };
+	it("takes a site-asserted guest DID from the caller id when the site opts in", () => {
+		expect(didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "" }, ON)).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
+		expect(didFromUser({ id: "did:web:example.com", email: "" }, ON)).toBe("did:web:example.com");
+	});
+	it("ignores a DID-shaped caller id by default, and never falls back to the email for it", () => {
+		expect(didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "" })).toBeNull();
+		expect(
+			didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "did-plc-qqqqqqqqqqqqqqqqqqqqqqqq@atproto.invalid" }),
+		).toBeNull();
+	});
+	it("prefers the caller id over the synthetic email when opted in", () => {
+		expect(
+			didFromUser(
+				{ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "did-plc-qqqqqqqqqqqqqqqqqqqqqqqq@atproto.invalid" },
+				ON,
+			),
+		).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
+	});
+	it("ignores ordinary EmDash user ids (ULIDs) and refuses malformed DIDs in the id", () => {
+		expect(didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "someone@example.com" }, ON)).toBeNull();
+		expect(didFromUser({ id: "did:plc:not-base32!", email: "x@example.com" }, ON)).toBeNull();
+		// did:plc ids are exactly 24 base32 characters.
+		expect(didFromUser({ id: "did:plc:a", email: "" }, ON)).toBeNull();
+		expect(didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oizz", email: "" }, ON)).toBeNull();
+		expect(didFromUser({ email: "did-plc-abc@atproto.invalid" })).toBeNull();
+		expect(
+			didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "did-plc-ewvi7nxzyoun6zhxrhs64oiz@atproto.invalid" }),
+		).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
+	});
 	it("recovers a did:plc from the Atmosphere synthetic email", () => {
 		expect(didFromUser({ email: "did-plc-ewvi7nxzyoun6zhxrhs64oiz@atproto.invalid" })).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
 	});

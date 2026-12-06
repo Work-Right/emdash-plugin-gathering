@@ -1,6 +1,21 @@
 /**
  * Visitor identity. Every access decision in this plugin is keyed by DID.
  *
+ * Two sources, in order:
+ *
+ * 1. **A site-asserted guest: the caller's `id` is a DID**, honored only when
+ *    the site opts in with `gatheringPlugin({ siteGuests: true })`. A site that signs
+ *    guests in itself (identity-only atproto OAuth, outside EmDash's users)
+ *    calls plugin routes in-process via `runtime.handlePluginApiRoute(…, caller)`
+ *    with `caller.id` set to the verified DID. This can't be forged from a
+ *    browser: EmDash's HTTP dispatch sets the caller only from a real EmDash
+ *    session, and EmDash user ids are ULIDs (`ulid()` in its Kysely auth
+ *    adapter), never DIDs. Only server code running in the site's own worker
+ *    can produce a DID-shaped caller id. Opt-in, so a site that never meant to
+ *    sign guests in can't be exposed by in-process code that passes request
+ *    data into `handlePluginApiRoute`.
+ * 2. **An Atmosphere Login user**, as below.
+ *
  * EmDash's plugin `UserInfo` has no DID field. Atmosphere Login
  * (`@emdash-cms/auth-atproto`, routes/callback.ts) creates atproto users with
  * the synthetic email `did-<method>-<id>@atproto.invalid` (every `:` replaced
@@ -26,15 +41,30 @@ export function isDid(value: string): boolean {
 	return /^did:(plc|web):[a-z0-9._:%-]+$/i.test(value);
 }
 
-export function didFromUser(user: { email: string } | null | undefined): string | null {
-	const match = user ? SYNTHETIC.exec(user.email) : null;
+/** A well-formed did:plc (base32 id) or did:web. */
+function strictDid(value: string): string | null {
+	if (/^did:plc:[a-z2-7]{24}$/i.test(value)) return value;
+	if (/^did:web:[a-z0-9.%-]+(?::[a-z0-9._%-]+)*$/i.test(value)) return value;
+	return null;
+}
+
+export function didFromUser(
+	user: { id?: string; email: string } | null | undefined,
+	opts: { siteGuests?: boolean } = {},
+): string | null {
+	if (!user) return null;
+	if (typeof user.id === "string" && user.id.startsWith("did:")) {
+		// Never fall through to the email for a DID-shaped id: it isn't an EmDash user.
+		return opts.siteGuests ? strictDid(user.id) : null;
+	}
+	const match = SYNTHETIC.exec(user.email);
 	if (!match) return null;
 	const [, method, id] = match;
 	if (!method || !id) return null;
 	if (method.toLowerCase() === "plc") {
 		// did:plc identifiers are base32 and never contain '-' or ':'.
 		const did = `did:plc:${id}`;
-		return /^did:plc:[a-z2-7]+$/i.test(did) ? did : null;
+		return /^did:plc:[a-z2-7]{24}$/i.test(did) ? did : null;
 	}
 	// did:web: ':' (port/path separators) and '-' both became '-'. Only an
 	// id without '-' round-trips unambiguously.

@@ -35,6 +35,14 @@ export interface GatheringPluginOptions {
 	 * the plugin takes the name and looks the binding up per request.
 	 */
 	photosBinding?: string;
+	/**
+	 * Accept a site-asserted guest: a caller whose `id` is a DID, passed by the
+	 * site's own in-process code (`runtime.handlePluginApiRoute(…, caller)`)
+	 * after it verified the DID with its own identity-only atproto OAuth.
+	 * Default false: only Atmosphere Login users are recognized. Turn it on only
+	 * if every in-process caller you write passes a DID it verified itself.
+	 */
+	siteGuests?: boolean;
 }
 
 function config(options: GatheringPluginOptions) {
@@ -76,10 +84,11 @@ export function gatheringPlugin(options: GatheringPluginOptions = {}): PluginDes
  */
 export function createPlugin(options: GatheringPluginOptions = {}) {
 	const { dmPds, photosBinding, allowedHosts } = config(options);
-	const visitor = createVisitorHandlers();
+	const siteGuests = options.siteGuests === true;
+	const visitor = createVisitorHandlers({ siteGuests });
 	const admin = createAdminHandlers();
 	const broadcasts = createBroadcastHandlers({ dmPds });
-	const site = createSiteHandlers({ photosBinding });
+	const site = createSiteHandlers({ photosBinding, siteGuests });
 	return definePlugin({
 		id: PLUGIN_ID,
 		version: VERSION,

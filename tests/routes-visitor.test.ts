@@ -120,3 +120,21 @@ describe("register / decline", () => {
 		await expect(handlers.register(ctx)).rejects.toMatchObject({ status: 404 });
 	});
 });
+
+describe("site-asserted guests (caller id is the DID)", () => {
+	const siteGuest = (did: string) => ({ id: did, email: "", name: null, role: 10, createdAt: "t" });
+
+	it("are refused unless the site opted in", async () => {
+		const { ctx } = await setup();
+		const off = createVisitorHandlers({ now: () => new Date("2026-09-01T00:00:00Z") });
+		await expect(off.me(ctx(siteGuest(ALICE) as never))).rejects.toMatchObject({ status: 401 });
+	});
+
+	it("are recognized by DID when the site opted in", async () => {
+		const { ctx } = await setup();
+		const on = createVisitorHandlers({ now: () => new Date("2026-09-01T00:00:00Z"), siteGuests: true });
+		expect(await on.me(ctx(siteGuest(ALICE) as never))).toMatchObject({ did: ALICE, tier: "invited", invited: true });
+		const res = await on.register(ctx(siteGuest(ALICE) as never, { answers: { name: "Alice" } }));
+		expect(res.registration).toMatchObject({ did: ALICE, status: "confirmed" });
+	});
+});
