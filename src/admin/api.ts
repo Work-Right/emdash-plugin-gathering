@@ -87,16 +87,14 @@ const FILENAME_RE = /filename="([^"]+)"/;
 export async function downloadResponse(res: Response, fallbackName: string): Promise<void> {
 	const name = FILENAME_RE.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
 	const url = URL.createObjectURL(await res.blob());
-	try {
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = name;
-		document.body.appendChild(a);
-		a.click();
-		a.remove();
-	} finally {
-		URL.revokeObjectURL(url);
-	}
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = name;
+	document.body.appendChild(a);
+	a.click();
+	a.remove();
+	// Some browsers (Safari) start the download asynchronously; revoking at once can cancel it.
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** A thrown value as a message for the page. */

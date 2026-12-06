@@ -31,13 +31,17 @@ function Invites() {
 	const [error, setError] = React.useState<string | null>(null);
 	const [note, setNote] = React.useState<string | null>(null);
 	const meta = KINDS.find((k) => k.kind === kind)!;
+	// The tab on screen: a response for another tab arrives too late to show.
+	const current = React.useRef<Kind>(kind);
+	current.current = kind;
 
 	const load = React.useCallback(async (k: Kind) => {
 		setRows(null);
 		try {
 			const res = await call<{ invites: InviteRow[] }>("invites/list", { kind: k });
-			setRows(res.invites);
+			if (current.current === k) setRows(res.invites);
 		} catch (e) {
+			if (current.current !== k) return;
 			setError(messageOf(e, "Invites couldn't be loaded."));
 			setRows([]);
 		}

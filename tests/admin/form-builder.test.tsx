@@ -97,6 +97,51 @@ describe("Form builder page", () => {
 		expect(showWhen[1]!.value).toBe("travel");
 	});
 
+	it("keeps the email field setting and conditions consistent as fields change", async () => {
+		const stub = api({
+			get: () => ({
+				id: "f1",
+				form: {
+					...stored("Registration", "active", [
+						{ id: "e", type: "email", label: "Work email", name: "work_email", required: false, width: "full" },
+						...existingFields,
+					]),
+					settings: { ...settings, emailField: "work_email" },
+					pages: [
+						{ fields: [{ id: "e", type: "email", label: "Work email", name: "work_email", required: false, width: "full" }, existingFields[0]] },
+						{ fields: [existingFields[1]] },
+					],
+				},
+				revision: "r1",
+			}),
+		});
+		render(<FormBuilderPage />);
+		fireEvent.click(within((await screen.findByText("Registration")).closest("tr")!).getByRole("button", { name: "Edit Registration" }));
+		await screen.findByDisplayValue("Work email");
+		fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "email" } });
+		expect((screen.getByLabelText("Email address field") as HTMLSelectElement).value).toBe("email");
+
+		// Removing page 1 takes the email field and the condition's controller with it.
+		vi.stubGlobal("confirm", vi.fn(() => true));
+		fireEvent.click(screen.getByRole("button", { name: "Remove page 1" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(stub.callsTo("forms/save")).toHaveLength(1));
+		const def = (stub.callsTo("forms/save")[0]!.body as { definition: { settings: { emailField: unknown }; pages: Array<{ fields: Array<{ condition?: unknown }> }> } }).definition;
+		expect(def.settings.emailField).toBeNull();
+		expect(def.pages[0]!.fields[0]!.condition).toBeUndefined();
+	});
+
+	it("won't save a condition that points at a later field", async () => {
+		const stub = api();
+		render(<FormBuilderPage />);
+		fireEvent.click(within((await screen.findByText("Registration")).closest("tr")!).getByRole("button", { name: "Edit Registration" }));
+		await screen.findByDisplayValue("Getting there");
+		fireEvent.click(screen.getByRole("button", { name: "Move Getting there down" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		expect(await screen.findByText(/Flight depends on “travel”, which comes after it/)).toBeTruthy();
+		expect(stub.callsTo("forms/save")).toHaveLength(0);
+	});
+
 	it("shows a conflict when someone else saved first, and reloads on request", async () => {
 		let gets = 0;
 		const stub = api({

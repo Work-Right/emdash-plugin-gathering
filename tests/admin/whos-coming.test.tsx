@@ -61,6 +61,20 @@ describe("Who's coming page", () => {
 		await waitFor(() => expect(stub.callsTo("featured/move")[0]!.body).toEqual({ did: B, direction: "up" }));
 	});
 
+	it("keeps an unsaved blurb when the card is shown or hidden", async () => {
+		let adaShown = true;
+		stubApi({
+			"featured/list": () => ({ attendees: [{ did: A, name: "Ada", shown: adaShown, blurb: "Builds feeds" }], blurbMax: 140 }),
+			"featured/set": (b) => ((adaShown = Boolean((b as { shown?: boolean }).shown)), { card: b }),
+		});
+		render(<WhosComingPage />);
+		await screen.findByText("Ada");
+		fireEvent.change(screen.getByLabelText("Blurb for Ada"), { target: { value: "Draft blurb" } });
+		fireEvent.click(screen.getByLabelText("Show Ada on the site"));
+		await new Promise((r) => setTimeout(r, 30));
+		expect((screen.getByLabelText("Blurb for Ada") as HTMLInputElement).value).toBe("Draft blurb");
+	});
+
 	it("shows Editors an access notice", async () => {
 		api({ role: 40 });
 		render(<WhosComingPage />);

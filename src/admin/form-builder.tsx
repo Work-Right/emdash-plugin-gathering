@@ -60,6 +60,36 @@ function cleanField(f: FormField): FormField {
 	return out;
 }
 
+/**
+ * Keep references valid after structural edits: the email-field setting
+ * must name an existing email field, and a condition must name a field
+ * that still exists. (A condition pointing at a *later* field is left for
+ * the organizer to fix: see `forwardConditions`.)
+ */
+export function reconcile(d: FormDefinition): FormDefinition {
+	const fields = d.pages.flatMap((p) => p.fields);
+	const names = new Set(fields.filter((f) => f.type !== "heading").map((f) => f.name));
+	const emailField = d.settings.emailField && fields.some((f) => f.type === "email" && f.name === d.settings.emailField) ? d.settings.emailField : null;
+	return {
+		...d,
+		settings: { ...d.settings, emailField },
+		pages: d.pages.map((p) => ({ ...p, fields: p.fields.map((f) => (f.condition && !names.has(f.condition.field) ? { ...f, condition: undefined } : f)) })),
+	};
+}
+
+/** Messages for conditions whose controller comes after the field (the server rejects those). */
+export function forwardConditions(d: FormDefinition): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const f of d.pages.flatMap((p) => p.fields)) {
+		if (f.condition && !seen.has(f.condition.field)) {
+			out.push(`${f.label || f.name} depends on “${f.condition.field}”, which comes after it. Move it up, or change the condition.`);
+		}
+		seen.add(f.name);
+	}
+	return out;
+}
+
 function toDefinition(d: FormDefinition): FormDefinition {
 	return {
 		name: d.name,
@@ -102,14 +132,17 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 
 	const fields = def.pages.flatMap((p) => p.fields);
 	const emailFields = fields.filter((f) => f.type === "email");
-	const setPage = (pi: number, patch: (page: FormPage) => FormPage) => setDef((d) => (d ? { ...d, pages: d.pages.map((p, i) => (i === pi ? patch(p) : p)) } : d));
+	/** Every structural edit goes through here, so references stay valid. */
+	const change = (fn: (d: FormDefinition) => FormDefinition) => setDef((d) => (d ? reconcile(fn(d)) : d));
+	const setPage = (pi: number, patch: (page: FormPage) => FormPage) => change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pi ? patch(p) : p)) }));
 	const setField = (pi: number, fi: number, patch: Partial<FormField>) =>
-		setDef((d) => {
-			if (!d) return d;
+		change((d) => {
 			const before = d.pages[pi]!.fields[fi]!;
 			const renamed = patch.name !== undefined && patch.name !== before.name ? { from: before.name, to: patch.name } : null;
 			return {
 				...d,
+				// A renamed email field keeps being the email field.
+				settings: renamed && d.settings.emailField === renamed.from ? { ...d.settings, emailField: renamed.to } : d.settings,
 				pages: d.pages.map((p, i) => ({
 					...p,
 					fields: p.fields.map((f, j) => {
@@ -121,17 +154,7 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 			};
 		});
 	const removeField = (pi: number, fi: number) =>
-		setDef((d) => {
-			if (!d) return d;
-			const gone = d.pages[pi]!.fields[fi]!.name;
-			return {
-				...d,
-				pages: d.pages.map((p, i) => ({
-					...p,
-					fields: p.fields.filter((_, j) => !(i === pi && j === fi)).map((f) => (f.condition?.field === gone ? { ...f, condition: undefined } : f)),
-				})),
-			};
-		});
+		change((d) => ({ ...d, pages: d.pages.map((p, i) => ({ ...p, fields: p.fields.filter((_, j) => !(i === pi && j === fi)) })) }));
 	const moveField = (pi: number, fi: number, dir: "up" | "down") =>
 		setPage(pi, (p) => {
 			const j = dir === "up" ? fi - 1 : fi + 1;
@@ -144,10 +167,16 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 		setPage(pi, (p) => ({ ...p, fields: [...p.fields, { id: crypto.randomUUID(), type: "text", label: "", name: "", required: false, width: "full" }] }));
 
 	const save = async () => {
-		setSaving(true);
 		setError(null);
 		setIssues([]);
 		setNote(null);
+		const forward = forwardConditions(def);
+		if (forward.length) {
+			setError("Fix the field order before saving.");
+			setIssues(forward);
+			return;
+		}
+		setSaving(true);
 		try {
 			const res = await call<{ id: string; revision: string }>("forms/save", { id: formId, revision, definition: toDefinition(def) });
 			setFormId(res.id);
@@ -265,7 +294,7 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 									aria-label={`Remove page ${pi + 1}`}
 									onClick={() => {
 										if (page.fields.length && !window.confirm(`Remove page ${pi + 1} and its ${page.fields.length} fields?`)) return;
-										setDef((d) => (d ? { ...d, pages: d.pages.filter((_, i) => i !== pi) } : d));
+										change((d) => ({ ...d, pages: d.pages.filter((_, i) => i !== pi) }));
 									}}
 								>
 									Remove page

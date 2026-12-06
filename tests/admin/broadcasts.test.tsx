@@ -88,6 +88,34 @@ describe("Broadcasts page", () => {
 		expect((stub.callsTo("broadcasts/send")[2]!.body as { requestId: string }).requestId).not.toBe(first!.requestId);
 	});
 
+	it("an edit after a failed send gets a new requestId, so 'already sent' can't swallow it", async () => {
+		const stub = api({ send: () => fail(502, "Network trouble.") });
+		vi.stubGlobal("confirm", vi.fn(() => true));
+		render(<BroadcastsPage />);
+		await compose();
+		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		await screen.findByText("Network trouble.");
+		fireEvent.change(screen.getByLabelText("Message"), { target: { value: "**Bring** boots and a hat" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		await waitFor(() => expect(stub.callsTo("broadcasts/send")).toHaveLength(2));
+		const [a, b] = stub.callsTo("broadcasts/send").map((c) => (c.body as { requestId: string }).requestId);
+		expect(b).not.toBe(a);
+	});
+
+	it("shows an error instead of spinning when recipients can't load", async () => {
+		const stub = stubApi({
+			"broadcasts/audiences": () => audiences,
+			"broadcasts/list": () => ({ broadcasts: history }),
+			"broadcasts/get": () => fail(500, "Storage unavailable."),
+		});
+		render(<BroadcastsPage />);
+		const row = (await screen.findByText("Hello")).closest("tr")!;
+		fireEvent.click(within(row).getByRole("button", { name: "View recipients of Hello" }));
+		expect(await screen.findByText("Storage unavailable.")).toBeTruthy();
+		expect(screen.queryByRole("progressbar")).toBeNull();
+		expect(stub.callsTo("broadcasts/get")).toHaveLength(1);
+	});
+
 	it("adds known people and typed recipients as extras, and lists unusable ones", async () => {
 		const stub = api({ send: () => fail(400, "Can't send to: nope.", { bad: ["nope"] }) });
 		vi.stubGlobal("confirm", vi.fn(() => true));

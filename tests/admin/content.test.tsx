@@ -77,6 +77,36 @@ describe("Invite-only content page", () => {
 		);
 	});
 
+	it("keeps unsaved edits when a move bumps the section's revision", async () => {
+		let moved = false;
+		const stub = stubApi({
+			"sections/list": () => ({
+				sections: [view("s1", "Schedule", { revision: moved ? "rev-moved" : "rev-s1", position: moved ? 2 : 1 }), view("s2", "Draft notes", { position: moved ? 1 : 2 })],
+				updates: [],
+			}),
+			"sections/move": () => ((moved = true), { moved: true }),
+			"sections/save": () => ({ id: "s1", revision: "r" }),
+			"photos/file": () => new Response(new Uint8Array([1])),
+		});
+		render(<ContentPage />);
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Schedule" }));
+		fireEvent.change(screen.getByLabelText("Body"), { target: { value: "Typed but not saved" } });
+		fireEvent.click(screen.getByRole("button", { name: "Move Schedule down" }));
+		await waitFor(() => expect(stub.callsTo("sections/list")).toHaveLength(2));
+		expect((screen.getByLabelText("Body") as HTMLTextAreaElement).value).toBe("Typed but not saved");
+		fireEvent.click(screen.getByRole("button", { name: "Save section" }));
+		await waitFor(() => expect(stub.callsTo("sections/save")[0]!.body).toMatchObject({ revision: "rev-moved", body: "Typed but not saved" }));
+	});
+
+	it("defaults a new update's date to today in local time", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 5, 23, 30) });
+		api();
+		render(<ContentPage />);
+		fireEvent.click(await screen.findByRole("button", { name: "Add update" }));
+		expect((screen.getByLabelText("Publish date") as HTMLInputElement).value).toBe("2026-12-05");
+		vi.useRealTimers();
+	});
+
 	it("creates a dated update", async () => {
 		const stub = api({ save: () => ({ id: "u2", revision: "r" }) });
 		render(<ContentPage />);

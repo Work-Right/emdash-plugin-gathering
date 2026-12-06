@@ -2,10 +2,12 @@
  * Broadcasts: compose (email or Bluesky DM), test, send, history and Retry
  * (ported from buildtreat's EmailPanel, ExtraRecipients, BroadcastHistory).
  *
- * Every compose carries one `requestId`, the broadcast's idempotency key:
- * a resubmit of the same message (a double click, a retry after a network
- * error) is a 409 "already sent" on the server instead of a second
- * delivery. It changes only once a message has gone out.
+ * Each requestId is the broadcast's idempotency key, and it belongs to
+ * one exact message (channel, audience, extras, subject, body). Sending
+ * that same message again (a double click, a retry after a network error)
+ * reuses it, so the server answers 409 "already sent" instead of
+ * delivering twice. Editing anything after a failed attempt makes it a
+ * different message with a new id, so a 409 always means this text went out.
  */
 import { Badge, Button, Checkbox, Input, InputArea, Select } from "@cloudflare/kumo";
 import { ArrowClockwise, Eye, PaperPlaneTilt } from "@phosphor-icons/react";
@@ -78,7 +80,8 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 	const [find, setFind] = React.useState("");
 	const [others, setOthers] = React.useState("");
 	const [testTo, setTestTo] = React.useState("");
-	const [requestId, setRequestId] = React.useState(newRequestId);
+	// The requestId and the exact payload it was first used for.
+	const attempt = React.useRef<{ id: string; key: string } | null>(null);
 	const [busy, setBusy] = React.useState(false);
 	const [error, setError] = React.useState<string | null>(null);
 	const [note, setNote] = React.useState<string | null>(null);
@@ -100,7 +103,7 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 		setPicked([]);
 		setOthers("");
 		setFind("");
-		setRequestId(newRequestId());
+		attempt.current = null;
 	};
 
 	const send = async () => {
@@ -109,15 +112,11 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 		setBusy(true);
 		setError(null);
 		setNote(null);
+		const payload = { channel, audience: audience || null, extras, ...(channel === "email" ? { subject } : {}), body };
+		const key = JSON.stringify(payload);
+		if (attempt.current?.key !== key) attempt.current = { id: newRequestId(), key };
 		try {
-			const res = await call<{ message: string }>("broadcasts/send", {
-				channel,
-				audience: audience || null,
-				extras,
-				...(channel === "email" ? { subject } : {}),
-				body,
-				requestId,
-			});
+			const res = await call<{ message: string }>("broadcasts/send", { ...payload, requestId: attempt.current.id });
 			setNote(res.message);
 			reset();
 			onSent();
@@ -127,7 +126,7 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 				reset();
 				onSent();
 			} else {
-				// The message keeps this compose's requestId, so sending again can't double-send.
+				// Sending this same message again reuses its requestId, so it can't double-send.
 				// A 400 for unusable extras already names them ("Can't send to: …").
 				setError(messageOf(e, "The broadcast couldn't be sent."));
 			}
@@ -243,18 +242,27 @@ function History({ items, onChanged }: { items: Summary[]; onChanged: (message: 
 	const [rows, setRows] = React.useState<Recipient[] | null>(null);
 	const [error, setError] = React.useState<string | null>(null);
 
+	// The broadcast whose recipients are showing: a slower answer for another one is dropped.
+	const openRef = React.useRef<string | null>(null);
+
 	const view = async (id: string) => {
 		if (open === id) {
+			openRef.current = null;
 			setOpen(null);
 			return;
 		}
+		openRef.current = id;
 		setOpen(id);
 		setRows(null);
+		setError(null);
 		try {
 			const res = await call<{ broadcast: { recipients: Recipient[] } }>("broadcasts/get", { id });
-			setRows(res.broadcast.recipients);
+			if (openRef.current === id) setRows(res.broadcast.recipients);
 		} catch (e) {
+			if (openRef.current !== id) return;
 			setError(messageOf(e, "Recipients couldn't be loaded."));
+			openRef.current = null;
+			setOpen(null);
 		}
 	};
 

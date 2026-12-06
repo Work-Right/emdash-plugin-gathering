@@ -18,6 +18,8 @@ const blurbLength = (s: string) => [...s.replace(/\s+/g, " ").trim()].length;
 
 function Row({ a, max, index, shownCount, onChanged, onError }: { a: Attendee; max: number; index: number; shownCount: number; onChanged: (message: string) => void; onError: (message: string) => void }) {
 	const [blurb, setBlurb] = React.useState(a.blurb);
+	// Follow the saved blurb when it changes, but keep unsaved typing across other updates.
+	React.useEffect(() => setBlurb(a.blurb), [a.blurb]);
 	const who = a.name ?? a.did;
 	const length = blurbLength(blurb);
 	const save = async (patch: { shown?: boolean; blurb?: string }, done: string) => {
@@ -101,7 +103,7 @@ function WhosComing() {
 				<ul className="space-y-2">
 					{rows.map((a, i) => (
 						<Row
-							key={`${a.did}:${a.blurb}:${a.shown}`}
+							key={a.did}
 							a={a}
 							max={max}
 							index={i}

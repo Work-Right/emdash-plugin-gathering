@@ -34,7 +34,14 @@ interface Listing {
 
 const VISIBILITY_LABEL: Record<Visibility, string> = { invited: "Invited guests", hidden: "Hidden draft" };
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Today in the editor's own time zone, as YYYY-MM-DD. */
+function today(): string {
+	const d = new Date();
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const textOf = (s: SectionView) => JSON.stringify([s.title, s.body, s.visibility, s.kind, s.publishedAt]);
 
 function Editor({ section, kind, onDone, onConflictReload }: { section: SectionView | null; kind: Kind; onDone: (message: string | null) => void; onConflictReload: () => void }) {
 	const [title, setTitle] = React.useState(section?.title ?? "");
@@ -45,6 +52,16 @@ function Editor({ section, kind, onDone, onConflictReload }: { section: SectionV
 	const [error, setError] = React.useState<string | null>(null);
 	const [conflict, setConflict] = React.useState(false);
 	const [saving, setSaving] = React.useState(false);
+	// The revision this draft is based on. A refetch after a move (which only
+	// renumbers) brings a new revision with the same text: adopt it so the
+	// draft survives. If the text changed elsewhere, keep the old one and let
+	// the save come back 409.
+	const base = React.useRef(section ? { revision: section.revision, text: textOf(section) } : null);
+	React.useEffect(() => {
+		if (section && base.current && section.revision !== base.current.revision && textOf(section) === base.current.text) {
+			base.current = { revision: section.revision, text: base.current.text };
+		}
+	}, [section]);
 
 	const save = async () => {
 		setSaving(true);
@@ -52,7 +69,7 @@ function Editor({ section, kind, onDone, onConflictReload }: { section: SectionV
 		try {
 			await call("sections/save", {
 				id: section?.id ?? null,
-				revision: section?.revision ?? null,
+				revision: base.current?.revision ?? null,
 				title,
 				body,
 				visibility,
@@ -200,12 +217,15 @@ function Content() {
 			{editing ? (
 				<div className="space-y-4">
 					<Editor
-						key={`${editing.id ?? "new"}:${current?.revision ?? ""}`}
+						key={editing.id ?? `new-${editing.kind}`}
 						section={current}
 						kind={editing.kind}
 						onConflictReload={() => {
+							// Reopen the editor on the latest copy (drops the draft, as the banner says).
+							const id = editing.id;
+							setEditing(null);
 							setError(null);
-							void load();
+							void load().then(() => id && setEditing({ id, kind: editing.kind }));
 						}}
 						onDone={(m) => {
 							setEditing(null);

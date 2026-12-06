@@ -73,6 +73,7 @@ function Registrations() {
 	const [forms, setForms] = React.useState<FormsList | null>(null);
 	const [formId, setFormId] = React.useState<string | null>(null);
 	const [ledger, setLedger] = React.useState<Ledger | null>(null);
+	const [ledgerFailed, setLedgerFailed] = React.useState(false);
 	const [editing, setEditing] = React.useState<string | null>(null);
 	const [error, setError] = React.useState<string | null>(null);
 	const [note, setNote] = React.useState<string | null>(null);
@@ -92,14 +93,22 @@ function Registrations() {
 
 	React.useEffect(() => {
 		if (!formId) return;
+		let live = true;
 		setLedger(null);
+		setLedgerFailed(false);
 		void (async () => {
 			try {
-				setLedger(await call<Ledger>("registrations/list", { formId }));
+				const res = await call<Ledger>("registrations/list", { formId });
+				if (live) setLedger(res);
 			} catch (e) {
+				if (!live) return;
 				setError(messageOf(e, "Registrations couldn't be loaded. Refresh to try again."));
+				setLedgerFailed(true);
 			}
 		})();
+		return () => {
+			live = false;
+		};
 	}, [formId]);
 
 	const download = async () => {
@@ -146,7 +155,7 @@ function Registrations() {
 			) : null}
 			<ErrorBanner message={error} />
 			<StatusNote message={note} />
-			{!ledger ? (
+			{ledgerFailed ? null : !ledger ? (
 				<Loading />
 			) : (
 				<>

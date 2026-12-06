@@ -56,6 +56,24 @@ describe("Invites page", () => {
 		expect(stub.callsTo("invites/list").at(-1)!.body).toEqual({ kind: "latePass" });
 	});
 
+	it("ignores a slow response for the tab you've left", async () => {
+		let release: (() => void) | null = null;
+		stubApi({
+			"invites/list": (b) =>
+				(b as { kind: string }).kind === "allow"
+					? new Promise((r) => (release = () => r({ invites: [{ id: "allow:slow.test", invite: { kind: "allow", handle: "slow.test", did: null, createdAt: "t" } }] })))
+					: { invites: [] },
+		});
+		render(<InvitesPage />);
+		await waitFor(() => expect(release).not.toBeNull());
+		fireEvent.click(await screen.findByRole("button", { name: "Late passes" }));
+		expect(await screen.findByText("No late passes yet.")).toBeTruthy();
+		release!();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.queryByText("slow.test")).toBeNull();
+		expect(screen.getByText("No late passes yet.")).toBeTruthy();
+	});
+
 	it("removes after confirmation", async () => {
 		const stub = api();
 		vi.stubGlobal("confirm", vi.fn(() => true));

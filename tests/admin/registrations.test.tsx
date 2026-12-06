@@ -100,6 +100,16 @@ describe("Registrations page", () => {
 		expect(stub.callsTo("registrations/export")[0]!.body).toEqual({ formId: "f1" });
 	});
 
+	it("shows an error instead of spinning when the ledger can't load", async () => {
+		stubApi({
+			"forms/list": () => ({ forms: [{ id: "f1", form }], activeFormId: "f1" }),
+			"registrations/list": () => fail(500, "Storage read failed."),
+		});
+		render(<RegistrationsPage />);
+		expect(await screen.findByText("Storage read failed.")).toBeTruthy();
+		expect(screen.queryByRole("progressbar")).toBeNull();
+	});
+
 	it("explains when no form is active", async () => {
 		stubApi({
 			"forms/list": () => ({ forms: [], activeFormId: null }),
