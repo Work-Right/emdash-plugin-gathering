@@ -170,9 +170,10 @@ export function createSiteHandlers(
 
 		/**
 		 * Visitor: one photo's bytes, if the viewer may see it. Anything else
-		 * is the same 404 as a photo that doesn't exist. Private route: the
-		 * host requires `X-EmDash-Request: 1`, so pages load photos with
-		 * fetch() and a blob: URL, not a bare <img src>.
+		 * is the same 404 as a photo that doesn't exist. Private route: a
+		 * browser can't call it from <img src> (EmDash wants
+		 * `X-EmDash-Request: 1`), so the site proxies it server-side through
+		 * `locals.emdash.handlePluginApiRoute` and sets its own cache header.
 		 */
 		async photosFile(ctx: RouteContext) {
 			const input = siteInputs.photosFile.parse(ctx.input ?? {});

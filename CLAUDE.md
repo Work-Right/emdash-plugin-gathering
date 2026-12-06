@@ -232,8 +232,11 @@ pnpm typecheck   # tsc --noEmit
   or a bypass.
 - **Photos are private-route only.** EmDash requires
   `X-EmDash-Request: 1` on private routes even for GET, so `<img src>`
-  can't load them; pages use `fetch()` and a `blob:` URL. EmDash also forces
-  `cache-control: private, no-store` on private responses.
+  can't load them directly, and it forces `cache-control: private, no-store`.
+  The site proxies them instead: its own `/media/site/[id]` endpoint calls
+  `photos/file` server-side through `locals.emdash.handlePluginApiRoute`
+  (no CSRF header needed) and sets its own cache header. Don't add a public
+  photo route or signed URLs (Bryan, 2026-12-06).
 - **Upload bytes are never trusted.** The type comes from the signature,
   metadata is stripped before storage, and the size is read from the
   stripped bytes. The 8 MiB photo cap is also EmDash's route body cap.

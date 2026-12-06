@@ -235,14 +235,14 @@ Uploads are checked server-side:
 
 The stripping and sizing are buildtreat's `strip-metadata.ts` and `image-size.ts`, unchanged.
 
-**Loading photos in a page.** `photos/file` is a private route. EmDash rejects any private-route request without `X-EmDash-Request: 1`, which a bare `<img src>` can't send (verified: 403 `CSRF_REJECTED`). Pages fetch photos and display a `blob:` URL:
+**Showing photos on the site: a site-side proxy.** `photos/file` is a private route. EmDash rejects any browser request to a private route without `X-EmDash-Request: 1`, so a bare `<img src>` pointing at it fails (verified: 403 `CSRF_REJECTED`). EmDash also forces `cache-control: private, no-store` on private responses.
 
-```js
-const res = await fetch(`/_emdash/api/plugins/gathering/photos/file?id=${id}`, { headers: { "X-EmDash-Request": "1" } });
-img.src = URL.createObjectURL(await res.blob());
-```
+So the site serves photos from **its own endpoint** (buildersretre.at: `/media/site/[id]`) that calls the plugin route on the server, as the signed-in visitor:
+- it uses `locals.emdash.handlePluginApiRoute`, which runs in-process and needs no CSRF header;
+- the plugin still does the tier check, so the endpoint passes through the plugin's 404s and 503s;
+- the endpoint sets its own `cache-control: private, max-age=…`.
 
-EmDash also sets `cache-control: private, no-store` on private routes, whatever the plugin sends, so browsers don't cache photos. Short-lived signed URLs on a public route, which work with a plain `<img src>` and can be cached, are planned for Phase 5.
+Pages then use a plain `<img src="/media/site/{id}">`, with lazy loading and browser caching. The plugin needs no public photo route and no signed URLs.
 
 **Updates** are sections with `kind: "update"` and a `publishedAt` date (`YYYY-MM-DD`). They're listed newest first and kept out of the page order. They don't take photos. Saving an existing entry without `kind` keeps its kind and date.
 

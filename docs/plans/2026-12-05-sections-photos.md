@@ -36,7 +36,7 @@ A throwaway probe plugin, never committed, checked each of these:
    Descriptor options must be serializable, so the plugin takes the **binding name** (`photosBinding`, default `"SITE_MEDIA"`), not the bucket.
 2. **Uploads.** A route declared with `request: { body: "bytes", maxBytes }` gets the raw body as `ctx.input: Uint8Array`, and the query string stays readable on `ctx.request.url`. The host caps bodies at **8 MiB** (`PLUGIN_ROUTE_MAX_BODY_BYTES`): 8,388,608 bytes were accepted, and 8,388,609 got 413 `INVALID_PLUGIN_REQUEST`. That's one photo per request, at buildtreat's 8 MB limit.
 3. **Raw responses.** `pluginResponse({ body: { kind: "bytes", value } })` with `response: "raw"` serves the bytes. On a **private** route the host replaces `cache-control` with `private, no-store` and adds `x-content-type-options: nosniff`. The plugin still sets `private, max-age=300`, which the host overrides today.
-4. **Every private route needs `X-EmDash-Request: 1`**, GETs included (`authorizePrivatePluginRouteRequest`). A plain request without it gets 403 `CSRF_REJECTED`. **So `<img src="/_emdash/api/plugins/gathering/photos/file?id=…">` cannot load.** The site's islands must `fetch()` with the header and show a `blob:` URL. If that's not acceptable, the alternative is short-lived signed URLs on a public route; that's for Bryan to decide (see "Needs Bryan").
+4. **Every private route needs `X-EmDash-Request: 1`**, GETs included (`authorizePrivatePluginRouteRequest`). A plain request without it gets 403 `CSRF_REJECTED`. **So `<img src="/_emdash/api/plugins/gathering/photos/file?id=…">` cannot load.** The site therefore proxies photos server-side (see "Decisions").
 5. **Public routes never see the user.** `ctx.user` is `null` on a `public: true` route even with a signed-in session cookie. A public route therefore can't tier-check. Only data that's public at every tier may be served from one.
 
 ## Global constraints
@@ -146,8 +146,5 @@ featured: Array<{ did: string; blurb: string; shown: 0 | 1; position: number; up
 
 ## Decisions (Bryan, 2026-12-06)
 
-- **Photo URLs:** signed, short-lived URLs on a public route, built with the Phase 5 site islands (chainlink #11), not in this PR. Until then, pages use `fetch()` + `blob:`.
-  - The tier-checked `sections` route will hand out an HMAC-signed URL per visible photo. Expiries are rounded to fixed windows (about an hour) so URLs stay cacheable.
-  - A public route serves the bytes when the signature checks out, and sets its own cache header.
-  - Accepted risk: a forwarded URL works until it expires. That's comparable to a guest saving the image.
-- **Curation permission:** who's-coming curation stays Admin-only. Choosing whom to show means seeing who registered, which is registrant data. If Editors ever need to polish blurbs, an Editor route could edit the blurbs of cards that are already shown (and therefore already public).
+- **Photo URLs: a site-side proxy.** The site adds its own `/media/site/[id]` endpoint. It calls `photos/file` server-side as the signed-in guest, through `locals.emdash.handlePluginApiRoute` (in-process, so no CSRF header), and sets its own `cache-control: private, max-age`. The plugin keeps doing the tier check and needs no change: no public photo route, no signed URLs. (This replaced an earlier plan for signed URLs, chainlink #11, now closed.)
+- **Curation permission:** who's-coming curation stays Admin-only. Choosing whom to show means seeing who registered, which is registrant data. No Editor blurb route.
