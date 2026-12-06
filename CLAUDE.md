@@ -238,8 +238,12 @@ pnpm smoke       # pack + load both entries from the tarball in plain Node
   Without that `package.json`, Node's package self-reference resolves the
   name to the repo's own `dist/`, and the test passes without touching the
   tarball.
-- `release.yml` publishes a version with a `-` (a prerelease) under the
-  `next` dist-tag, everything else under `latest`.
+- `release.yml` has two jobs. `verify` installs, tests, smokes and packs
+  with read-only permissions; `publish` is the only job with
+  `id-token: write`, installs no dependencies (so no lifecycle script ever
+  sees the publishing token), and runs `npm publish ./package/<tgz>`. Keep
+  the `./`: without it npm reads `package/x.tgz` as a GitHub `owner/repo`.
+  A version with a `-` (a prerelease) goes out under the `next` dist-tag.
 
 ### Hot zones
 

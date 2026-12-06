@@ -142,6 +142,17 @@
       "created_at": "2026-12-06T15:43:39.470632-08:00",
       "updated_at": "2026-12-06T15:43:39.470632-08:00",
       "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"7477c9f\",\"confidence\":90}"
+    },
+    {
+      "id": 14,
+      "change_id": "f9d503c6-5c9a-4643-8f2f-a0783b4401af",
+      "node_type": "outcome",
+      "title": "Code review: fixed prerelease dist-tag and smoke scratch location; skipped pnpm-vs-npm pack nit; comail-not-published finding was wrong (0.1.0 is live)",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:47:03.542150-08:00",
+      "updated_at": "2026-12-06T15:47:03.542150-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"a37da1e\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -287,6 +298,17 @@
       "weight": 1.0,
       "rationale": "docs for goal",
       "created_at": "2026-12-06T15:43:39.478581-08:00"
+    },
+    {
+      "id": 14,
+      "from_node_id": 12,
+      "to_node_id": 14,
+      "from_change_id": "c6c52072-f77e-4856-b76c-8bc36359f0e3",
+      "to_change_id": "f9d503c6-5c9a-4643-8f2f-a0783b4401af",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "review of implementation",
+      "created_at": "2026-12-06T15:47:03.549045-08:00"
     }
   ]
 }

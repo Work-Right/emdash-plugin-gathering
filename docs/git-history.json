@@ -1,5 +1,13 @@
 [
   {
+    "hash": "a37da1ea27bdc4468d0322c3c7d574fbc04e637a",
+    "short_hash": "a37da1e",
+    "author": "Bryan Guffey",
+    "date": "2026-12-06T15:46:58-08:00",
+    "message": "fix: code review findings on the packaging change\n\n- release.yml: publish prereleases (version with a \"-\") under the\n  \"next\" dist-tag, so they never become \"latest\"\n- smoke: make the scratch dir under node_modules, so a run killed\n  before cleanup leaves nothing in git status\n\nRefs #13\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
     "hash": "7477c9f28df72163a0daac650b9cdd2680078c36",
     "short_hash": "7477c9f",
     "author": "Bryan Guffey",

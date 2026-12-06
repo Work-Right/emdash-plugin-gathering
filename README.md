@@ -374,7 +374,7 @@ Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin
 
 1. Bump `version` in `package.json` and `VERSION` in `src/index.ts` (a test fails if they differ), and move the `CHANGELOG.md` entries under the new version.
 2. Merge to `main`, then tag the merge commit: `git tag v0.5.1 && git push origin v0.5.1`.
-3. `.github/workflows/release.yml` checks that the tagged commit is on `main` and that the tag matches `package.json`, runs the type check, the tests and the smoke test, and publishes to npm with provenance.
+3. `.github/workflows/release.yml` checks that the tagged commit is on `main` and that the tag matches `package.json`, runs the type check, the tests and the smoke test, and packs the tarball. A second job, the only one that can mint the npm publishing token, publishes that exact tarball with provenance, without installing any dependencies. A prerelease version (`0.6.0-rc.1`) goes out under the `next` dist-tag instead of `latest`.
 
 Publishing uses npm trusted publishing, so no npm token is stored in GitHub. One-time setup:
 - publish the first version by hand (`npm login`, then `npm publish` from `main`; `prepack` builds `dist/`), because trusted publishing is configured on an existing package. Don't push a tag for that hand-published version: the workflow would fail trying to publish it again;
