@@ -144,7 +144,10 @@ featured: Array<{ did: string; blurb: string; shown: 0 | 1; position: number; up
 - bind the **same** R2 bucket in the new site (`"bucket_name"` of today's `SITE_MEDIA`), so nothing moves; or
 - copy the objects for the imported ids bucket to bucket, e.g. `rclone copy r2:<old> r2:<new>` with an R2 rclone remote, or `wrangler r2 object get`/`put` per key.
 
-## Needs Bryan
+## Decisions (Bryan, 2026-12-06)
 
-- **Photo URLs.** Do island `fetch()` + `blob:` URLs (works today) suit the site, or should Phase 5 add signed, short-lived URLs on a public route?
-- **Curation permission.** Who's-coming curation is Admin-only, not Editor, for the reason above.
+- **Photo URLs:** signed, short-lived URLs on a public route, built with the Phase 5 site islands (chainlink #11), not in this PR. Until then, pages use `fetch()` + `blob:`.
+  - The tier-checked `sections` route will hand out an HMAC-signed URL per visible photo. Expiries are rounded to fixed windows (about an hour) so URLs stay cacheable.
+  - A public route serves the bytes when the signature checks out, and sets its own cache header.
+  - Accepted risk: a forwarded URL works until it expires. That's comparable to a guest saving the image.
+- **Curation permission:** who's-coming curation stays Admin-only. Choosing whom to show means seeing who registered, which is registrant data. If Editors ever need to polish blurbs, an Editor route could edit the blurbs of cards that are already shown (and therefore already public).

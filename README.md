@@ -242,7 +242,7 @@ const res = await fetch(`/_emdash/api/plugins/gathering/photos/file?id=${id}`, {
 img.src = URL.createObjectURL(await res.blob());
 ```
 
-EmDash also sets `cache-control: private, no-store` on private routes, whatever the plugin sends, so browsers don't cache photos.
+EmDash also sets `cache-control: private, no-store` on private routes, whatever the plugin sends, so browsers don't cache photos. Short-lived signed URLs on a public route, which work with a plain `<img src>` and can be cached, are planned for Phase 5.
 
 **Updates** are sections with `kind: "update"` and a `publishedAt` date (`YYYY-MM-DD`). They're listed newest first and kept out of the page order. They don't take photos. Saving an existing entry without `kind` keeps its kind and date.
 
