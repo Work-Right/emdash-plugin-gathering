@@ -8,10 +8,13 @@ import { type Gate, registrationGate } from "../gate.js";
 import { didFromUser, type Tier, viewerTier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { confirmRegistration, declineRegistration, getRegistration } from "../registrations.js";
-import type { Invite, Registration, StoredForm } from "../storage.js";
+import type { Invite, Registration, StoredForm, WaitlistEntry } from "../storage.js";
+import { backfillHandle, getWaitlistEntry, isWaitlistEmail, joinWaitlist, type WaitlistState, waitlistState } from "../waitlist.js";
 
 export const registerInput = z.object({ answers: z.record(z.string(), z.unknown()) });
 export const declineInput = z.object({}).passthrough();
+/** Length is checked after trimming, in the handler (isWaitlistEmail). */
+export const waitlistJoinInput = z.object({ email: z.string().max(1000) });
 
 export interface MeResponse {
 	did: string;
@@ -22,6 +25,8 @@ export interface MeResponse {
 	gate: Gate | null;
 	form: { id: string; definition: StoredForm } | null;
 	registration: Registration | null;
+	/** `"member"` while the visitor has a waiting waitlist entry. */
+	waitlist: WaitlistState;
 }
 
 function collections(ctx: RouteContext) {
@@ -29,6 +34,7 @@ function collections(ctx: RouteContext) {
 		invites: ctx.storage.invites as StorageCollection<Invite>,
 		forms: ctx.storage.forms as StorageCollection<StoredForm>,
 		registrations: ctx.storage.registrations as StorageCollection<Registration>,
+		waitlist: ctx.storage.waitlist as StorageCollection<WaitlistEntry>,
 	};
 }
 
@@ -71,8 +77,12 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 		async me(ctx: RouteContext): Promise<MeResponse> {
 			const who = await lookup(ctx, siteGuests);
 			const tier = viewerTier(ctx.user?.role ?? null, who.invited || who.latePass);
+			const { waitlist: waitlistColl } = collections(ctx);
+			const entry = await getWaitlistEntry(waitlistColl, who.did);
+			if (entry && who.handle && entry.handle !== who.handle) await backfillHandle(waitlistColl, who.did, who.handle);
+			const waitlist = waitlistState(entry);
 			if (tier === "public") {
-				return { ...who, tier, gate: null, form: null, registration: null };
+				return { ...who, tier, gate: null, form: null, registration: null, waitlist };
 			}
 			const { forms, registrations } = collections(ctx);
 			const active = await getActiveForm(forms, ctx.kv);
@@ -85,7 +95,28 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 				gate,
 				form: active ? { id: active.id, definition: active.form } : null,
 				registration: await getRegistration(registrations, who.did),
+				waitlist,
 			};
+		},
+
+		/**
+		 * Ask in: only for a signed-in guest with no invite and no late pass
+		 * (buildtreat #84: an invited guest gets a 409, never a row). Rejoining
+		 * updates the email. The handle stored is the appview-verified one.
+		 */
+		async waitlistJoin(ctx: RouteContext): Promise<{ waitlist: WaitlistState; entry: WaitlistEntry }> {
+			const who = await lookup(ctx, siteGuests);
+			const parsed = waitlistJoinInput.safeParse(ctx.input ?? {});
+			const email = parsed.success ? parsed.data.email.trim() : "";
+			if (!isWaitlistEmail(email)) throw PluginRouteError.badRequest("Enter a valid email so we can reach you.");
+			if (who.invited || who.latePass) throw PluginRouteError.conflict("You're already invited.");
+			const entry = await joinWaitlist(collections(ctx).waitlist, {
+				did: who.did,
+				handle: who.handle,
+				email,
+				now: now().toISOString(),
+			});
+			return { waitlist: waitlistState(entry), entry };
 		},
 
 		async register(ctx: RouteContext): Promise<{ registration: Registration }> {

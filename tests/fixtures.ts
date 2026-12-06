@@ -1,6 +1,6 @@
 import type { KVAccess, StorageCollection } from "emdash";
 
-import type { Broadcast, BroadcastRecipient, Featured, Invite, Photo, Registration, Section, StoredForm } from "../src/storage.js";
+import type { Broadcast, BroadcastRecipient, Featured, Invite, Photo, Registration, Section, StoredForm, WaitlistEntry } from "../src/storage.js";
 import { createFakeCollection } from "./fake-storage.js";
 
 /** Map-backed KV covering the subset of KVAccess the plugin uses. */
@@ -31,6 +31,7 @@ export interface FakeStorage {
 	sections: StorageCollection<Section>;
 	photos: StorageCollection<Photo>;
 	featured: StorageCollection<Featured>;
+	waitlist: StorageCollection<WaitlistEntry>;
 }
 
 export function fakeStorage(): FakeStorage {
@@ -43,6 +44,7 @@ export function fakeStorage(): FakeStorage {
 		sections: createFakeCollection<Section>(),
 		photos: createFakeCollection<Photo>(),
 		featured: createFakeCollection<Featured>(),
+		waitlist: createFakeCollection<WaitlistEntry>(),
 	};
 }
 

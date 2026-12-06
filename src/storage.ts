@@ -16,6 +16,7 @@ export const STORAGE = {
 	sections: { indexes: ["kind", "position", "publishedAt"] },
 	photos: { indexes: ["sectionId", "position"] },
 	featured: { indexes: ["shown", "position"] },
+	waitlist: { indexes: ["status", "createdAt"] },
 };
 
 export type InviteKind = "allow" | "latePass";
@@ -28,6 +29,20 @@ export interface Invite {
 	/** Added by DID, or pinned on the first verified-handle match. */
 	did: string | null;
 	createdAt: string;
+}
+
+export type WaitlistStatus = "waiting" | "promoted";
+
+/** A signed-in guest without an invite asking in. Keyed by DID. */
+export interface WaitlistEntry {
+	did: string;
+	/** Appview-verified at join (or since, from `me`). Display only: promotion is by DID. */
+	handle: string | null;
+	email: string;
+	status: WaitlistStatus;
+	createdAt: string;
+	/** First promotion; cleared if they rejoin after their invite was removed. */
+	promotedAt: string | null;
 }
 
 export type FormStatus = "draft" | "active" | "closed";
