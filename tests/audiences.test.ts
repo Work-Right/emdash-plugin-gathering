@@ -9,7 +9,7 @@ import {
 	resolveExtras,
 } from "../src/broadcasts/audiences.js";
 import type { FormDefinition } from "../src/forms/types.js";
-import type { Invite, Registration } from "../src/storage.js";
+import type { Invite, Registration, WaitlistEntry } from "../src/storage.js";
 
 const A = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const B = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
@@ -62,7 +62,7 @@ describe("buildPeople", () => {
 	it("merges invites with registrations, by DID then by handle", () => {
 		const ps = people();
 		expect(ps).toHaveLength(5);
-		expect(ps.find((p) => p.key === A)).toEqual({ key: A, did: A, handle: "a.test", email: "a@example.com", invited: true, status: "confirmed" });
+		expect(ps.find((p) => p.key === A)).toEqual({ key: A, did: A, handle: "a.test", email: "a@example.com", invited: true, status: "confirmed", waiting: false });
 		expect(ps.find((p) => p.key === B)).toMatchObject({ did: B, handle: "b.test", invited: true, status: "declined" });
 		expect(ps.find((p) => p.key === "handle:c.test")).toEqual({
 			key: "handle:c.test",
@@ -71,6 +71,7 @@ describe("buildPeople", () => {
 			email: null,
 			invited: true,
 			status: null,
+			waiting: false,
 		});
 		expect(ps.find((p) => p.key === D)).toMatchObject({ invited: false, status: "confirmed" });
 		expect(ps.find((p) => p.key === E)).toMatchObject({ invited: true, status: null, email: null });
@@ -161,6 +162,54 @@ describe("audienceCounts", () => {
 			{ id: "confirmed", label: "Confirmed", counts: { email: 1, dm: 2 } },
 			{ id: "declined", label: "Declined", counts: { email: 1, dm: 1 } },
 			{ id: "no_response", label: "Invited, no response", counts: { email: 0, dm: 2 } },
+			{ id: "waitlist", label: "Waitlist", counts: { email: 0, dm: 0 } },
 		]);
+	});
+});
+
+describe("waitlist audience", () => {
+	const F = "did:plc:ffffffffffffffffffffffff";
+	const G = "did:plc:gggggggggggggggggggggggg";
+	const entry = (did: string, status: WaitlistEntry["status"], email: string, handle: string | null = null): WaitlistEntry => ({
+		did,
+		handle,
+		email,
+		status,
+		createdAt: "t",
+		promotedAt: status === "promoted" ? "t" : null,
+	});
+	/**
+	 * F: waiting, never registered. G: waiting, but since invited by handle
+	 * (not by promote). E: promoted (DID invite), no registration.
+	 * C: waiting with a stored handle matching the unpinned handle invite.
+	 */
+	function withWaitlist(): Person[] {
+		return buildPeople(
+			[invite({ did: E }), invite({ handle: "g.test" })],
+			[reg(A, "confirmed", "a@example.com", "a.test")],
+			form,
+			[entry(F, "waiting", "f@example.com", "f.test"), entry(G, "waiting", "g@example.com", "g.test"), entry(E, "promoted", "e@example.com"), entry(A, "waiting", "other@example.com")],
+		);
+	}
+
+	it("is waiting entries without an invite", () => {
+		const ps = withWaitlist();
+		expect(ps.find((p) => p.key === F)).toEqual({ key: F, did: F, handle: "f.test", email: "f@example.com", invited: false, status: null, waiting: true });
+		expect(keys(audienceMembers("waitlist", ps))).toEqual([A, F].sort());
+		expect(ps.find((p) => p.key === G)).toMatchObject({ invited: true, waiting: true });
+	});
+
+	it("uses the waitlist email only when the registration has none", () => {
+		const ps = withWaitlist();
+		expect(ps.find((p) => p.key === A)!.email).toBe("a@example.com");
+		// A promoted waitlister can be nudged to register by email.
+		expect(ps.find((p) => p.key === E)).toMatchObject({ email: "e@example.com", invited: true, waiting: false });
+		expect(recipientsFor("no_response", ps, [], "email").map((r) => r.email)).toEqual(["e@example.com", "g@example.com"]);
+	});
+
+	it("counts and resolves waitlisters on both channels", () => {
+		const ps = withWaitlist();
+		expect(audienceCounts(ps).find((a) => a.id === "waitlist")).toEqual({ id: "waitlist", label: "Waitlist", counts: { email: 2, dm: 2 } });
+		expect(resolveExtras(["f.test"], ps, "email")).toEqual({ ok: true, recipients: [{ key: F, did: F, handle: "f.test", email: "f@example.com" }] });
 	});
 });

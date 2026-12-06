@@ -151,6 +151,7 @@ lives in buildtreat:
   (`definePlugin` from `emdash`).
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
+  - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)
   - `forms/*` (definition schema, conditional visibility, validation, versioned store)
   - `registrations`
   - `gate` (deadline)
@@ -162,7 +163,7 @@ lives in buildtreat:
 
   All of it runs against EmDash plugin storage, which only queries indexed
   fields and returns at most 100 rows a page.
-- **Routes in `src/routes/`.** `visitor.ts` (`me`, `register`, `decline`)
+- **Routes in `src/routes/`.** `visitor.ts` (`me`, `register`, `decline`, `waitlist/join`)
   declares `permission: "content:read"`, so `ctx.user` is set for signed-in
   Subscribers. `admin.ts` and `broadcasts.ts` routes keep EmDash's default
   `plugins:manage` (Admin). `site.ts` mixes the three: visitor reads use

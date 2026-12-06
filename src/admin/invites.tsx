@@ -1,5 +1,5 @@
-/** Invites: the allowlist and late passes (ported from buildtreat's AllowlistSection). */
-import { Button, InputArea } from "@cloudflare/kumo";
+/** Invites: the allowlist and late passes (ported from buildtreat's AllowlistSection), and the waitlist (WaitlistSection). */
+import { Badge, Button, InputArea } from "@cloudflare/kumo";
 import { Trash } from "@phosphor-icons/react";
 import * as React from "react";
 
@@ -17,6 +17,20 @@ const KINDS: Array<{ kind: Kind; label: string; add: string; empty: string }> = 
 	{ kind: "allow", label: "Allowlist", add: "Add to allowlist", empty: "No one on the allowlist yet." },
 	{ kind: "latePass", label: "Late passes", add: "Add late passes", empty: "No late passes yet." },
 ];
+
+interface WaitlistEntry {
+	did: string;
+	handle: string | null;
+	email: string;
+	status: "waiting" | "promoted";
+	createdAt: string;
+	promotedAt: string | null;
+}
+
+interface WaitlistData {
+	entries: WaitlistEntry[];
+	counts: { waiting: number; promoted: number };
+}
 
 /** Pasted text → entries: one per line, commas and spaces fine. */
 export function parseEntries(text: string): string[] {
@@ -87,7 +101,7 @@ function Invites() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Invites"
-				description="Who can register. A handle invite matches the appview-verified handle and is pinned to that account's DID on first sign-in. A late pass lets one person register after the deadline."
+				description="Who can register. A handle invite matches the appview-verified handle and is pinned to that account's DID on first sign-in. A late pass lets one person register after the deadline. The waitlist is below."
 			/>
 			<div className="flex gap-2" role="group" aria-label="Invite list">
 				{KINDS.map((k) => (
@@ -150,7 +164,148 @@ function Invites() {
 					</table>
 				</div>
 			)}
+
+			<Waitlist onPromoted={() => void load(current.current)} />
 		</div>
+	);
+}
+
+/**
+ * Guests without an invite who asked in. Promote adds an allow invite for
+ * the DID (the route skips it if they already hold one); Remove only takes
+ * the entry off the list.
+ */
+function Waitlist({ onPromoted }: { onPromoted: () => void }) {
+	const [data, setData] = React.useState<WaitlistData | null>(null);
+	const [busy, setBusy] = React.useState(false);
+	const [error, setError] = React.useState<string | null>(null);
+	const [note, setNote] = React.useState<string | null>(null);
+
+	/** Null on success, else the error. A failed reload keeps the rows already shown. */
+	const load = React.useCallback(async (): Promise<string | null> => {
+		try {
+			setData(await call<WaitlistData>("waitlist/list"));
+			return null;
+		} catch (e) {
+			setData((prev) => prev ?? { entries: [], counts: { waiting: 0, promoted: 0 } });
+			return messageOf(e, "The waitlist couldn't be loaded.");
+		}
+	}, []);
+
+	React.useEffect(() => {
+		void load().then((failed) => {
+			if (failed) setError(failed);
+		});
+	}, [load]);
+
+	const act = async (run: () => Promise<string>) => {
+		setBusy(true);
+		setError(null);
+		setNote(null);
+		let message: string | null = null;
+		let failed: string | null = null;
+		try {
+			message = await run();
+		} catch (e) {
+			failed = messageOf(e, "That didn't work.");
+		}
+		// Refresh first, so the note never sits over a stale row. The action's
+		// own error wins over a failed refresh.
+		const reloadFailed = await load();
+		setError(failed ?? reloadFailed);
+		setNote(message);
+		setBusy(false);
+	};
+
+	const promote = (entry: WaitlistEntry) => {
+		const who = entry.handle ?? entry.did;
+		if (!window.confirm(`Promote ${who}? They'll be added to the allowlist and can register.`)) return;
+		void act(async () => {
+			const res = await call<{ invite: "added" | "existing" }>("waitlist/promote", { did: entry.did });
+			onPromoted();
+			return res.invite === "added" ? `Promoted ${who}: added to the allowlist.` : `Promoted ${who}: they already had an invite.`;
+		});
+	};
+
+	const remove = (entry: WaitlistEntry) => {
+		const who = entry.handle ?? entry.did;
+		if (!window.confirm(`Remove ${who} from the waitlist? Any invite they hold stays.`)) return;
+		void act(async () => {
+			await call("waitlist/remove", { did: entry.did });
+			return `Removed ${who} from the waitlist.`;
+		});
+	};
+
+	return (
+		<section className="space-y-3 border-t pt-6" aria-labelledby="waitlist-heading">
+			<div>
+				<h2 id="waitlist-heading" className="text-lg font-semibold">
+					Waitlist
+				</h2>
+				<p className="text-kumo-subtle mt-1 text-sm">
+					{data && data.entries.length > 0
+						? `${data.counts.waiting} waiting · ${data.counts.promoted} promoted`
+						: "Signed-in guests without an invite can ask to join from the site."}
+				</p>
+			</div>
+			<ErrorBanner message={error} />
+			<StatusNote message={note} />
+			{data === null ? (
+				<Loading />
+			) : data.entries.length === 0 ? (
+				<EmptyState title="No one on the waitlist yet." />
+			) : (
+				<div className="overflow-x-auto rounded-lg border">
+					<table className="w-full text-sm">
+						<caption className="sr-only">Waitlist</caption>
+						<thead>
+							<tr className="border-b">
+								<th className="p-3 text-start font-medium">Handle</th>
+								<th className="p-3 text-start font-medium">Email</th>
+								<th className="p-3 text-start font-medium">Status</th>
+								<th className="p-3 text-start font-medium">Joined</th>
+								<th className="p-3 text-end font-medium">
+									<span className="sr-only">Actions</span>
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							{data.entries.map((entry) => {
+								const who = entry.handle ?? entry.did;
+								return (
+									<tr key={entry.did} className="border-b">
+										<td className="p-3">{entry.handle ?? <span className="font-mono text-xs">{entry.did}</span>}</td>
+										<td className="p-3">{entry.email}</td>
+										<td className="p-3">
+											{entry.status === "waiting" ? (
+												<Badge variant="secondary">Waiting</Badge>
+											) : (
+												<span title={formatDateTime(entry.promotedAt)}>
+													<Badge variant="success">Promoted</Badge>
+												</span>
+											)}
+										</td>
+										<td className="p-3">{formatDateTime(entry.createdAt)}</td>
+										<td className="p-3">
+											<div className="flex items-center justify-end gap-2">
+												{entry.status === "waiting" ? (
+													<Button variant="outline" aria-label={`Promote ${who}`} disabled={busy} onClick={() => promote(entry)}>
+														Promote
+													</Button>
+												) : null}
+												<Button variant="ghost" shape="square" aria-label={`Remove ${who} from the waitlist`} disabled={busy} onClick={() => remove(entry)}>
+													<Trash aria-hidden="true" />
+												</Button>
+											</div>
+										</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</div>
+			)}
+		</section>
 	);
 }
 

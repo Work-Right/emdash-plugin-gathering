@@ -8,17 +8,23 @@ import { activateForm, getActiveForm, getForm, listForms, saveForm } from "../fo
 import { importBuildtreat } from "../import.js";
 import { tombstones } from "../site/tombstones.js";
 import { addInvites, listInvites, removeInvite } from "../invites.js";
+import { isDid } from "../identity.js";
 import { editRegistration, listRegistrations, registrationCounts } from "../registrations.js";
-import type { Featured, Invite, Photo, Registration, Section, StoredForm } from "../storage.js";
+import type { Featured, Invite, Photo, Registration, Section, StoredForm, WaitlistEntry } from "../storage.js";
+import { listWaitlist, promoteWaitlistEntry, removeWaitlistEntry, waitlistCounts } from "../waitlist.js";
 
 const kind = z.enum(["allow", "latePass"]);
 const formRef = z.object({ formId: z.string().min(1).optional() });
+const waitlistRef = z.object({ did: z.string().max(400).refine(isDid, "Not a DID.") });
 
 /** zod inputs for the organizer routes (also passed to definePlugin). */
 export const adminInputs = {
 	invitesList: z.object({ kind }),
 	invitesAdd: z.object({ kind, entries: z.array(z.string().max(300)).max(1000) }),
 	invitesRemove: z.object({ id: z.string().min(1).max(400) }),
+	waitlistList: z.object({}).passthrough(),
+	waitlistPromote: waitlistRef,
+	waitlistRemove: waitlistRef,
 	formsList: z.object({}).passthrough(),
 	formsGet: z.object({ id: z.string().min(1) }),
 	formsSave: z.object({ id: z.string().min(1).nullable(), definition: z.unknown(), revision: z.string().nullable() }),
@@ -74,6 +80,18 @@ export const adminInputs = {
 			)
 			.max(5000)
 			.optional(),
+		waitlist: z
+			.array(
+				z.object({
+					did: z.string().max(400),
+					handle: z.string().max(300).nullable(),
+					email: z.string().max(1000),
+					created_at: z.string().max(100),
+					promoted_at: z.string().max(100).nullable(),
+				}),
+			)
+			.max(5000)
+			.optional(),
 	}),
 };
 
@@ -82,6 +100,7 @@ function collections(ctx: RouteContext) {
 		invites: ctx.storage.invites as StorageCollection<Invite>,
 		forms: ctx.storage.forms as StorageCollection<StoredForm>,
 		registrations: ctx.storage.registrations as StorageCollection<Registration>,
+		waitlist: ctx.storage.waitlist as StorageCollection<WaitlistEntry>,
 	};
 }
 
@@ -117,6 +136,23 @@ export function createAdminHandlers(opts: { now?: () => Date } = {}) {
 		async invitesRemove(ctx: RouteContext) {
 			const input = adminInputs.invitesRemove.parse(ctx.input);
 			return { removed: await removeInvite(collections(ctx).invites, input.id) };
+		},
+
+		async waitlistList(ctx: RouteContext) {
+			const entries = await listWaitlist(collections(ctx).waitlist);
+			return { entries, counts: waitlistCounts(entries) };
+		},
+		/** Adds an allow invite by DID (unless the DID holds one) and marks the entry promoted. */
+		async waitlistPromote(ctx: RouteContext) {
+			const input = adminInputs.waitlistPromote.parse(ctx.input);
+			const res = await promoteWaitlistEntry(collections(ctx), input.did, now());
+			if (!res) throw PluginRouteError.notFound("Not on the waitlist.");
+			return res;
+		},
+		/** Takes the entry off the list; any invite stays. */
+		async waitlistRemove(ctx: RouteContext) {
+			const input = adminInputs.waitlistRemove.parse(ctx.input);
+			return { removed: await removeWaitlistEntry(collections(ctx).waitlist, input.did) };
 		},
 
 		async formsList(ctx: RouteContext) {
@@ -181,6 +217,7 @@ export function createAdminHandlers(opts: { now?: () => Date } = {}) {
 					sections: ctx.storage.sections as StorageCollection<Section>,
 					photos: ctx.storage.photos as StorageCollection<Photo>,
 					featured: ctx.storage.featured as StorageCollection<Featured>,
+					waitlist: collections(ctx).waitlist,
 				},
 				input,
 				now(),

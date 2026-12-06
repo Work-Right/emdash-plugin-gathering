@@ -1,14 +1,14 @@
 # emdash-plugin-gathering
 
-Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account. Organizers keep an invite list, build the registration form, export the registrations, and message guests by email or Bluesky DM. Invited guests see sections and photos nobody else can, and the site can show who's coming.
+Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account, and those without an invite can join a waitlist. Organizers keep an invite list, promote people off the waitlist, build the registration form, export the registrations, and message guests by email or Bluesky DM. Invited guests see sections and photos nobody else can, and the site can show who's coming.
 
 It's a **native** EmDash plugin (in-process). Sandboxed plugins can't see who the visitor is on routes visitors call, and this plugin needs to.
 
-Status: **0.4, Phase 4.**
+Status: **0.5.**
 
 | Area | Status |
 |---|---|
-| Invites, late passes, registration form engine, registrations, CSV export, buildtreat import | Done |
+| Invites, late passes, waitlist, registration form engine, registrations, CSV export, buildtreat import | Done |
 | Broadcasts (email and Bluesky DM) | Done |
 | Invited and hidden sections, private photos, who's coming | Done |
 | Admin pages in EmDash's admin | Done |
@@ -62,7 +62,7 @@ The plugin adds a **Gathering** folder to EmDash's admin sidebar, under Plugins,
 
 | Page | Who | What |
 |---|---|---|
-| Invites | Admin | Allowlist and late passes. Paste handles or DIDs in bulk; skipped entries are listed. Remove asks first. |
+| Invites | Admin | Allowlist and late passes. Paste handles or DIDs in bulk; skipped entries are listed. Remove asks first. Below them, the **Waitlist**: who asked in, with their email. **Promote** (confirmed) adds an allow invite for that DID; **Remove** (confirmed) takes the entry off the list and leaves any invite alone. |
 | Registrations | Admin | Counts and the ledger. **Edit** opens a per-registrant editor built from the form; field errors show in place. **Download CSV** fetches the export with `apiFetch`. |
 | Registration form | Admin | The form builder, adapted from `@emdash-cms/plugin-forms` (see License). Saving uses the revision you opened; if someone else saved first, a banner offers their version. **Make active** is a separate, confirmed action. |
 | Broadcasts | Admin | Compose email or a Bluesky DM: audience (with per-channel counts), people added by hand, and a test send. Each new message carries one `requestId`, so a resubmit can't send twice. History shows each recipient's status, with **Retry**. |
@@ -103,6 +103,7 @@ Every decision is keyed by **DID**. `didFromUser()` gets it from one of two plac
   - On first use, the handle invite is **pinned** to the guest's DID.
   - A handle pinned to one DID never matches another.
 - **Late passes** let one person register past the form's deadline, whether or not they're on the allowlist.
+- **The waitlist** is for signed-in guests with neither an invite nor a late pass. See [Waitlist](#waitlist).
 - **Roles:**
   - Editors and Admins get the organizer tier: they see hidden sections and uncaptioned photos.
   - Editing site sections and photos needs `content:edit_any` (Editor). That's the role for people who write site copy but must not see registrant data (buildtreat's `DEVELOPER_DIDS`).
@@ -114,12 +115,16 @@ All routes live under `/_emdash/api/plugins/gathering/`. Every route except `att
 
 | Route | Who | Input | Returns |
 |---|---|---|---|
-| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration }`. `form` and `registration` are only sent to organizers and to guests with an invite or a late pass (a late pass alone counts). |
+| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration, waitlist }`. `form` and `registration` are only sent to organizers and to guests with an invite or a late pass (a late pass alone counts). `waitlist` is `"member"` while the guest has a waiting waitlist entry and no invite, else `"none"`. |
 | `register` | signed-in + invited | `{ answers }` | `{ registration }`. Errors: 400 `{ errors }`, 403 when not invited or the deadline has passed, 404 when no form is active. |
 | `decline` | signed-in + invited | `{}` | `{ registration }`. Declining stays open after the deadline. |
+| `waitlist/join` | signed-in, not invited | `{ email }` | `{ waitlist: "member", entry }`. Rejoining updates the email. Errors: 400 bad email, 409 already invited (allowlist or late pass). |
 | `invites/list` | Admin | `{ kind: "allow" \| "latePass" }` | `{ invites }` |
 | `invites/add` | Admin | `{ kind, entries: string[] }` | `{ added, skipped }` |
 | `invites/remove` | Admin | `{ id }` | `{ removed }` |
+| `waitlist/list` | Admin | — | `{ entries, counts: { waiting, promoted } }`, oldest first |
+| `waitlist/promote` | Admin | `{ did }` | `{ entry, invite: "added" \| "existing" }`. Adds an `allow` invite for the DID unless it already holds an invite, then marks the entry promoted. 404 when not on the list. |
+| `waitlist/remove` | Admin | `{ did }` | `{ removed }`. Any invite stays. |
 | `forms/list` | Admin | — | `{ forms, activeFormId }` |
 | `forms/get` | Admin | `{ id }` | `{ id, form, revision }` |
 | `forms/save` | Admin | `{ id \| null, definition, revision \| null }` | `{ id, revision }`. An update must pass the `revision` it read from `forms/get` (400 without one). Returns 409 when the revision is stale or the slug is taken. |
@@ -127,7 +132,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. Every route except `att
 | `registrations/list` | Admin | `{ formId? }` | `{ formId, form, registrations, counts }` |
 | `registrations/edit` | Admin | `{ did, answers }` | Organizer correction. A patch: answers left out keep their stored values, and `""` or `null` clears one. Never changes status or agreements. On a declined registration, required fields may stay empty (only answers given are checked). |
 | `registrations/export` | Admin | `{ formId? }` | CSV (a raw response), with a formula-injection guard |
-| `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, kept, notes }` |
+| `import` | Admin | buildtreat export (see below) | `{ invites, latePasses, registrations, sections, photos, featured, waitlist, kept, notes }` |
 | `broadcasts/audiences` | Admin | — | `{ people, audiences, channels: { email, dm } }`. `audiences` gives per-channel recipient counts. `channels` says which channels can send right now. |
 | `broadcasts/send` | Admin | `{ channel: "email" \| "dm", audience \| null, extras: string[], subject?, body, requestId? }` | `{ id, run: { sent, failed, stopped }, message }`. `requestId` is an idempotency key: make one per compose. It becomes the broadcast id, so a double click or resubmit returns 409 instead of sending twice. Errors: 400 (validation, unusable extras in `details.bad`, nobody to send to), 409, 503 when the channel isn't configured, 502 when DM sign-in fails. |
 | `broadcasts/retry` | Admin | `{ id }` | Same as `send`. Errors: 404, 400 when nothing is left to send, 409 while another run holds the broadcast. |
@@ -203,6 +208,7 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 | `confirmed` | Confirmed registrations, including people since removed from the invite list |
 | `declined` | Declined registrations |
 | `no_response` | Invited, with no registration on the active form |
+| `waitlist` | A waiting waitlist entry and no invite |
 
 `audience: null` sends to the hand-added people only.
 
@@ -212,7 +218,7 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 - a new handle or DID, on DM only.
 
 **Channels:**
-- **Email** goes to the address in the registration's email field. A form marks that field with `settings.emailField` (the `name` of an `email`-type field). If it's unset, the form's first `email` field is used. People without a usable address are left out, and a shared address gets one copy. Invitees who never registered have no address, so use DMs to nudge them.
+- **Email** goes to the address in the registration's email field, or else the one given when joining the waitlist (promoted or not). A form marks that field with `settings.emailField` (the `name` of an `email`-type field). If it's unset, the form's first `email` field is used. People without a usable address are left out, and a shared address gets one copy. Invitees who never registered (and never joined the waitlist) have no address, so use DMs to nudge them.
 - **Bluesky DM** reaches anyone with a DID or a handle, registered or not.
   - A handle invite that isn't pinned yet is resolved to a DID through the sender's PDS when the message goes out. If it doesn't resolve, that recipient fails with `UNRESOLVED_HANDLE`.
   - One DM per account: if a handle row resolves to an account another row already reached, it's marked `DUPLICATE`.
@@ -247,6 +253,21 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 - `[label](https://…)` links and bare URLs.
 
 It's escaped first and wrapped in a plain layout. The markdown source is also sent as the text part.
+
+## Waitlist
+
+Any atproto account can sign in on a site that signs guests in itself, so a guest without an invite needs a way to ask in.
+
+- **Joining.** `waitlist/join { email }` is for a signed-in guest with neither an invite nor a late pass. An invited guest gets a 409 and no row, whatever the email.
+  - The email must match buildtreat's rule (`something@something.tld`, no spaces) and be at most 320 characters after trimming.
+  - Joining again updates the email. The entry is keyed by DID, so there's one per guest.
+  - The handle stored is the **appview-verified** one, for display. If the appview lookup fails, an earlier handle is kept, never cleared. `me` refreshes it when the verified handle changes.
+- **Promoting** adds an `allow` invite **by DID** (through the same code as `invites/add`), so it never depends on the stored handle. If the DID already holds an invite (an allow invite pinned to it, or a late pass), nothing is added. Either way the entry is marked `promoted`; a repeat promote keeps the first `promotedAt`.
+  - An allow invite for the guest's handle that hasn't been pinned yet doesn't count: the stored handle may be out of date, and a DID invite admits them for certain. The allowlist then shows both rows until one is removed.
+- **Invited another way.** If an organizer adds a waitlister to the allowlist directly, `me` reports `"none"` to them and, on their next visit, marks the entry `promoted`.
+- **A join racing a promote** can't put an invited guest back on the list: the join re-checks invites before rewriting a promoted entry, and again after losing a write race, and answers 409 if they're in.
+- **Removing** an invite doesn't touch the waitlist. If a promoted guest loses their invite, `me` reports `"none"` and they can join again, which puts the entry back to `waiting`.
+- **The site's strip** reads `me.waitlist`: the join form for `"none"`, "you're on the list" for `"member"`.
 
 ## Sections and private photos
 
@@ -299,12 +320,13 @@ It never includes anything from the registration. Anyone without an appview-veri
 
 ## Importing from buildtreat
 
-`import` takes `{ formId, allowlist, latePasses, registrations, sections?, photos?, featured? }`, built from rows of buildtreat's D1 tables:
+`import` takes `{ formId, allowlist, latePasses, registrations, sections?, photos?, featured?, waitlist? }`, built from rows of buildtreat's D1 tables:
 - `allowlist` and `latePasses` from the `allowlist` and `late_passes` tables (handle, did, granted_at);
 - `registrations` from `registrations` (migrations 0006 + 0008);
 - `sections` from `site_sections` (migrations 0010 + 0011): `{ id, title, body, visibility, position, updated_at, updated_by, kind?, published_at? }`;
 - `photos` from `site_photos`: `{ id, section_id, alt, width, height, content_type, position, created_at }`;
-- `featured` from `site_featured`: `{ did, blurb, shown: 0 | 1, position, updated_at }`.
+- `featured` from `site_featured`: `{ did, blurb, shown: 0 | 1, position, updated_at }`;
+- `waitlist` from `waitlist` (migration 0003): `{ did, handle, email, created_at, promoted_at }`.
 
 Registration columns map 1:1 to answer names, so the target form should use these names:
 
@@ -317,6 +339,7 @@ Other mapping rules:
 - Invited and hidden sections get the id `bt-<id>`. Photos keep their id, which is also their R2 object key.
 - Sections and photos deleted in the editor stay deleted: their ids are remembered (plugin KV, one `import:deleted:<id>` key each, written before the delete), and a re-run of the import skips them with a note.
 - Photo alt text is trimmed and capped at 300 characters, with a note when it's cut.
+- A waitlist row with `promoted_at` set is imported as `promoted`, otherwise `waiting`. The allowlist row a promotion added comes in with `allowlist`. Rows with an invalid DID or email are skipped with a note.
 
 **Photo bytes** don't travel through the import. Either:
 - bind the new site's `photosBinding` to the **same** R2 bucket buildtreat's `SITE_MEDIA` uses, so nothing moves; or

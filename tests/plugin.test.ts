@@ -64,7 +64,7 @@ describe("plugin wiring", () => {
 		};
 		expect(plugin.id).toBe(PLUGIN_ID);
 		// Signed-in visitors; the plugin decides the tier itself.
-		const visitorRoutes = ["me", "register", "decline", "sections", "photos/file"];
+		const visitorRoutes = ["me", "register", "decline", "waitlist/join", "sections", "photos/file"];
 		// Editors and up (buildtreat's DEVELOPER_DIDS): site content, never registrant data.
 		const editorRoutes = [
 			"sections/list",
@@ -81,6 +81,9 @@ describe("plugin wiring", () => {
 			"invites/list",
 			"invites/add",
 			"invites/remove",
+			"waitlist/list",
+			"waitlist/promote",
+			"waitlist/remove",
 			"forms/list",
 			"forms/get",
 			"forms/save",

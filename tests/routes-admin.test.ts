@@ -53,6 +53,46 @@ describe("invites", () => {
 	});
 });
 
+describe("waitlist", () => {
+	const BOB = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+
+	it("lists, promotes (adding an allow invite by DID) and removes", async () => {
+		const s = setup();
+		const guest = fakeCtx({ storage: s.storage, kv: s.kv, user: visitor(ALICE), input: { email: "a@example.com" }, handles: { [ALICE]: "alice.example" } });
+		await s.visitorHandlers.waitlistJoin(guest);
+
+		const listed = await s.admin.waitlistList(s.ctx({}));
+		expect(listed).toEqual({
+			entries: [expect.objectContaining({ did: ALICE, handle: "alice.example", email: "a@example.com", status: "waiting" })],
+			counts: { waiting: 1, promoted: 0 },
+		});
+
+		const promoted = await s.admin.waitlistPromote(s.ctx({ did: ALICE }));
+		expect(promoted).toMatchObject({ invite: "added", entry: { status: "promoted", promotedAt: "2026-09-01T00:00:00.000Z" } });
+		const { invites } = await s.admin.invitesList(s.ctx({ kind: "allow" }));
+		expect(invites).toEqual([{ id: `allow:${ALICE}`, invite: expect.objectContaining({ did: ALICE, handle: null }) }]);
+		// The promoted guest is now invited, and the strip goes away.
+		expect(await s.visitorHandlers.me(guest)).toMatchObject({ tier: "invited", waitlist: "none" });
+
+		expect(await s.admin.waitlistPromote(s.ctx({ did: ALICE }))).toMatchObject({ invite: "existing" });
+		expect((await s.admin.waitlistList(s.ctx())).counts).toEqual({ waiting: 0, promoted: 1 });
+
+		expect(await s.admin.waitlistRemove(s.ctx({ did: ALICE }))).toEqual({ removed: true });
+		expect(await s.admin.waitlistRemove(s.ctx({ did: ALICE }))).toEqual({ removed: false });
+		expect((await s.admin.waitlistList(s.ctx())).entries).toEqual([]);
+		// Removing the entry leaves the invite.
+		expect((await s.admin.invitesList(s.ctx({ kind: "allow" }))).invites).toHaveLength(1);
+	});
+
+	it("404s promoting someone not on the list, and rejects a malformed DID", async () => {
+		const s = setup();
+		await expect(s.admin.waitlistPromote(s.ctx({ did: BOB }))).rejects.toMatchObject({ status: 404 });
+		expect(await s.storage.invites.count()).toBe(0);
+		await expect(s.admin.waitlistPromote(s.ctx({ did: "alice.example" }))).rejects.toThrow();
+		await expect(s.admin.waitlistRemove(s.ctx({ did: "" }))).rejects.toThrow();
+	});
+});
+
 describe("forms", () => {
 	it("saves, lists, gets and activates", async () => {
 		const s = setup();
@@ -119,7 +159,23 @@ describe("import", () => {
 		const res = await s.admin.importData(
 			s.ctx({ formId: id, allowlist: [{ handle: "alice.example", did: ALICE }], latePasses: [], registrations: [] }),
 		);
-		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, sections: 0, photos: 0, featured: 0, kept: 0, notes: [] });
+		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, sections: 0, photos: 0, featured: 0, waitlist: 0, kept: 0, notes: [] });
+	});
+
+	it("accepts waitlist rows", async () => {
+		const s = setup();
+		const id = await activeForm(s);
+		const res = await s.admin.importData(
+			s.ctx({
+				formId: id,
+				allowlist: [],
+				latePasses: [],
+				registrations: [],
+				waitlist: [{ did: ALICE, handle: "alice.example", email: "a@example.com", created_at: "2026-08-12T00:00:00Z", promoted_at: null }],
+			}),
+		);
+		expect(res.waitlist).toBe(1);
+		expect((await s.admin.waitlistList(s.ctx())).entries).toEqual([expect.objectContaining({ did: ALICE, status: "waiting" })]);
 	});
 
 	it("accepts site sections, photos and featured rows", async () => {

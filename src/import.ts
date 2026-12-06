@@ -7,11 +7,12 @@ import { validateBlurb } from "./site/featured.js";
 import { isPhotoType } from "./site/photo-types.js";
 import { ALT_MAX, capAlt } from "./site/photos.js";
 import { validateSection } from "./site/sections.js";
-import type { Featured, Invite, Photo, Registration, Section } from "./storage.js";
+import type { Featured, Invite, Photo, Registration, Section, WaitlistEntry } from "./storage.js";
+import { isWaitlistEmail } from "./waitlist.js";
 
 /**
  * One-time import from a buildtreat (SvelteKit + D1) deployment: rows of the
- * `allowlist`, `late_passes` and `registrations` tables as JSON. Registration
+ * `allowlist`, `late_passes`, `registrations` and `waitlist` tables as JSON. Registration
  * columns map 1:1 to answer names, so the site's seed form must use these names.
  */
 export interface BuildtreatExport {
@@ -26,6 +27,16 @@ export interface BuildtreatExport {
 	photos?: BuildtreatPhoto[];
 	/** `site_featured` rows. */
 	featured?: BuildtreatFeatured[];
+	/** `waitlist` rows (migration 0003). */
+	waitlist?: BuildtreatWaitlist[];
+}
+
+export interface BuildtreatWaitlist {
+	did: string;
+	handle: string | null;
+	email: string;
+	created_at: string;
+	promoted_at: string | null;
 }
 
 export interface BuildtreatSection {
@@ -254,6 +265,36 @@ function siteRows(input: BuildtreatExport, notes: string[], deleted: Set<string>
 	return { sections, photos, featured };
 }
 
+/** `promoted_at` set means promoted; the allowlist row it added comes in with `allowlist`. */
+function waitlistRows(input: BuildtreatExport, notes: string[]): Array<{ id: string; data: WaitlistEntry }> {
+	const out: Array<{ id: string; data: WaitlistEntry }> = [];
+	for (const row of input.waitlist ?? []) {
+		if (!isDid(row.did)) {
+			notes.push(`skipped a waitlist row with invalid DID ${JSON.stringify(row.did)}`);
+			continue;
+		}
+		const email = row.email.trim();
+		if (!isWaitlistEmail(email)) {
+			notes.push(`skipped waitlist ${row.did}: invalid email`);
+			continue;
+		}
+		const handle = text(row.handle);
+		const promotedAt = text(row.promoted_at);
+		out.push({
+			id: row.did,
+			data: {
+				did: row.did,
+				handle: handle ? normalizeHandle(handle) : null,
+				email,
+				status: promotedAt ? "promoted" : "waiting",
+				createdAt: text(row.created_at) ?? new Date(0).toISOString(),
+				promotedAt,
+			},
+		});
+	}
+	return out;
+}
+
 export async function importBuildtreat(
 	storage: {
 		invites: StorageCollection<Invite>;
@@ -261,6 +302,7 @@ export async function importBuildtreat(
 		sections: StorageCollection<Section>;
 		photos: StorageCollection<Photo>;
 		featured: StorageCollection<Featured>;
+		waitlist: StorageCollection<WaitlistEntry>;
 	},
 	input: BuildtreatExport,
 	now: string,
@@ -273,6 +315,7 @@ export async function importBuildtreat(
 	sections: number;
 	photos: number;
 	featured: number;
+	waitlist: number;
 	kept: number;
 	notes: string[];
 }> {
@@ -298,6 +341,7 @@ export async function importBuildtreat(
 	}
 
 	const site = siteRows(input, notes, deleted);
+	const waitlist = waitlistRows(input, notes);
 
 	const a = await insertNew(storage.invites, allow);
 	const l = await insertNew(storage.invites, late);
@@ -305,6 +349,7 @@ export async function importBuildtreat(
 	const sec = await insertNew(storage.sections, site.sections);
 	const ph = await insertNew(storage.photos, site.photos);
 	const f = await insertNew(storage.featured, site.featured);
+	const w = await insertNew(storage.waitlist, waitlist);
 	return {
 		invites: a.added,
 		latePasses: l.added,
@@ -312,7 +357,8 @@ export async function importBuildtreat(
 		sections: sec.added,
 		photos: ph.added,
 		featured: f.added,
-		kept: a.kept + l.kept + r.kept + sec.kept + ph.kept + f.kept,
+		waitlist: w.added,
+		kept: a.kept + l.kept + r.kept + sec.kept + ph.kept + f.kept + w.kept,
 		notes,
 	};
 }

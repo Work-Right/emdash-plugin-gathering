@@ -17,7 +17,7 @@ import { ApiError, call, messageOf, ROLE } from "./api.js";
 import { EmptyState, ErrorBanner, formatDateTime, Loading, PageHeader, RequireRole, StatusNote } from "./ui.js";
 
 type Channel = "email" | "dm";
-type AudienceId = "invited" | "confirmed" | "declined" | "no_response";
+type AudienceId = "invited" | "confirmed" | "declined" | "no_response" | "waitlist";
 
 interface Person {
 	key: string;

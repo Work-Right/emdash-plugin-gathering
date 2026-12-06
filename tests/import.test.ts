@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type BuildtreatExport, importBuildtreat } from "../src/import.js";
 import { inviteId } from "../src/invites.js";
-import type { Featured, Invite, Photo, Registration, Section } from "../src/storage.js";
+import type { Featured, Invite, Photo, Registration, Section, WaitlistEntry } from "../src/storage.js";
 import { createFakeCollection } from "./fake-storage.js";
 
 const A = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -53,6 +53,7 @@ function setup() {
 		sections: createFakeCollection<Section>(),
 		photos: createFakeCollection<Photo>(),
 		featured: createFakeCollection<Featured>(),
+		waitlist: createFakeCollection<WaitlistEntry>(),
 	};
 }
 
@@ -67,6 +68,7 @@ describe("importBuildtreat", () => {
 			sections: 0,
 			photos: 0,
 			featured: 0,
+			waitlist: 0,
 			kept: 0,
 			notes: [`${B}: dietary was not a JSON array; imported as empty`, `${B}: unknown status "pending" imported as declined`],
 		});
@@ -111,6 +113,34 @@ describe("importBuildtreat", () => {
 			status: "declined",
 			answers: { dietary: [], support_contingent: "no" },
 		});
+	});
+
+	it("imports waitlist rows (migration 0003), insert-only, skipping bad ones", async () => {
+		const s = setup();
+		const C = "did:plc:cccccccccccccccccccccccc";
+		const waitlist = [
+			{ did: A, handle: "@A.Test", email: " a@example.com ", created_at: "2026-08-12T00:00:00Z", promoted_at: null },
+			{ did: B, handle: null, email: "b@example.com", created_at: "2026-08-13T00:00:00Z", promoted_at: "2026-08-20T00:00:00Z" },
+			{ did: "nope", handle: null, email: "x@example.com", created_at: "t", promoted_at: null },
+			{ did: C, handle: "c.test", email: "not an email", created_at: "t", promoted_at: null },
+		];
+		const res = await importBuildtreat(s, { ...input(), registrations: [], waitlist }, "now");
+		expect(res.waitlist).toBe(2);
+		expect(res.notes).toEqual(['skipped a waitlist row with invalid DID "nope"', `skipped waitlist ${C}: invalid email`]);
+		expect(await s.waitlist.get(A)).toEqual({
+			did: A,
+			handle: "a.test",
+			email: "a@example.com",
+			status: "waiting",
+			createdAt: "2026-08-12T00:00:00Z",
+			promotedAt: null,
+		});
+		expect(await s.waitlist.get(B)).toMatchObject({ status: "promoted", promotedAt: "2026-08-20T00:00:00Z", handle: null });
+
+		await s.waitlist.put(A, { ...(await s.waitlist.get(A))!, email: "changed@example.com" });
+		const again = await importBuildtreat(s, { ...input(), registrations: [], waitlist }, "now");
+		expect(again.waitlist).toBe(0);
+		expect((await s.waitlist.get(A))!.email).toBe("changed@example.com");
 	});
 
 	it("is idempotent", async () => {

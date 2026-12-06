@@ -6,14 +6,14 @@ import { APPVIEW_HOST } from "./appview.js";
 import { adminInputs, createAdminHandlers } from "./routes/admin.js";
 import { broadcastInputs, createBroadcastHandlers } from "./routes/broadcasts.js";
 import { createSiteHandlers, siteInputs } from "./routes/site.js";
-import { createVisitorHandlers, declineInput, registerInput } from "./routes/visitor.js";
+import { createVisitorHandlers, declineInput, registerInput, waitlistJoinInput } from "./routes/visitor.js";
 import { DEFAULT_PHOTOS_BINDING, isBindingName } from "./site/bucket.js";
 import { PHOTO_MAX_BYTES } from "./site/photos.js";
 import { DEFAULT_DM_PDS, parsePdsOrigin, SETTINGS_SCHEMA } from "./settings.js";
 import { STORAGE } from "./storage.js";
 
 export const PLUGIN_ID = "gathering";
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 
 /**
  * - `network:request`: the appview (verified handles) and the DM sender's PDS.
@@ -100,10 +100,14 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 			me: { permission: "content:read", handler: visitor.me },
 			register: { permission: "content:read", input: registerInput, handler: visitor.register },
 			decline: { permission: "content:read", input: declineInput, handler: visitor.decline },
+			"waitlist/join": { permission: "content:read", input: waitlistJoinInput, handler: visitor.waitlistJoin },
 
 			"invites/list": { input: adminInputs.invitesList, handler: admin.invitesList },
 			"invites/add": { input: adminInputs.invitesAdd, handler: admin.invitesAdd },
 			"invites/remove": { input: adminInputs.invitesRemove, handler: admin.invitesRemove },
+			"waitlist/list": { handler: admin.waitlistList },
+			"waitlist/promote": { input: adminInputs.waitlistPromote, handler: admin.waitlistPromote },
+			"waitlist/remove": { input: adminInputs.waitlistRemove, handler: admin.waitlistRemove },
 			"forms/list": { handler: admin.formsList },
 			"forms/get": { input: adminInputs.formsGet, handler: admin.formsGet },
 			"forms/save": { input: adminInputs.formsSave, handler: admin.formsSave },
