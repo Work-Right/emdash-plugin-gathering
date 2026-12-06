@@ -147,7 +147,7 @@ describe("Waitlist section", () => {
 
 	it("promotes after confirmation and refreshes the allowlist", async () => {
 		const stub = api();
-		const confirm = vi.fn(() => true);
+		const confirm = vi.fn((_message: string) => true);
 		vi.stubGlobal("confirm", confirm);
 		render(<InvitesPage />);
 		const w = await section();
