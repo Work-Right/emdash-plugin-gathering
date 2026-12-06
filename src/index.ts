@@ -13,7 +13,7 @@ import { DEFAULT_DM_PDS, parsePdsOrigin, SETTINGS_SCHEMA } from "./settings.js";
 import { STORAGE } from "./storage.js";
 
 export const PLUGIN_ID = "gathering";
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 /**
  * - `network:request`: the appview (verified handles) and the DM sender's PDS.
