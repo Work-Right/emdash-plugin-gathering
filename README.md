@@ -280,6 +280,8 @@ Other mapping rules:
 - An unknown status is imported as `declined`.
 - **Public sections are skipped** (with a note), and so are their photos. They become EmDash content on the site.
 - Invited and hidden sections get the id `bt-<id>`. Photos keep their id, which is also their R2 object key.
+- Sections and photos deleted in the editor stay deleted: their ids are remembered (plugin KV, `import:deleted`), and a re-run of the import skips them with a note.
+- Photo alt text is trimmed and capped at 300 characters, with a note when it's cut.
 
 **Photo bytes** don't travel through the import. Either:
 - bind the new site's `photosBinding` to the **same** R2 bucket buildtreat's `SITE_MEDIA` uses, so nothing moves; or

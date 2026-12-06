@@ -167,12 +167,16 @@ async function insertNew<T>(
  * a handle invite that matched on sign-in. Counts are rows written; `kept`
  * is how many already existed.
  */
-function siteRows(input: BuildtreatExport, notes: string[]) {
+function siteRows(input: BuildtreatExport, notes: string[], deleted: Set<string>) {
 	const sections: Array<{ id: string; data: Section }> = [];
 	const imported = new Set<number>();
 	for (const row of input.sections ?? []) {
 		if (row.visibility === "public") {
 			notes.push(`skipped public section ${row.id} (public sections become EmDash content)`);
+			continue;
+		}
+		if (deleted.has(importedSectionId(row.id))) {
+			notes.push(`skipped section ${row.id}: deleted since an earlier import`);
 			continue;
 		}
 		const checked = validateSection({
@@ -203,6 +207,10 @@ function siteRows(input: BuildtreatExport, notes: string[]) {
 	for (const row of input.photos ?? []) {
 		if (!PHOTO_ID_RE.test(row.id)) {
 			notes.push(`skipped a photo with invalid id ${JSON.stringify(row.id)}`);
+			continue;
+		}
+		if (deleted.has(row.id)) {
+			notes.push(`skipped photo ${row.id}: deleted since an earlier import`);
 			continue;
 		}
 		if (!imported.has(row.section_id)) {
@@ -256,6 +264,8 @@ export async function importBuildtreat(
 	},
 	input: BuildtreatExport,
 	now: string,
+	/** Section and photo ids deleted in the editor since an earlier import (site/tombstones.ts). */
+	deleted: Set<string> = new Set(),
 ): Promise<{
 	invites: number;
 	latePasses: number;
@@ -287,7 +297,7 @@ export async function importBuildtreat(
 		regs.push({ id: did, data: toRegistration(row, did, input.formId, notes) });
 	}
 
-	const site = siteRows(input, notes);
+	const site = siteRows(input, notes, deleted);
 
 	const a = await insertNew(storage.invites, allow);
 	const l = await insertNew(storage.invites, late);

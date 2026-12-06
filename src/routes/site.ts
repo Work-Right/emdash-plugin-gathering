@@ -27,6 +27,7 @@ import {
 } from "../site/photos.js";
 import { getSection, listSections, listUpdates, moveSection, saveSection, type SectionRow, validateSection } from "../site/sections.js";
 import { canSee, canSeePhoto, pageTier } from "../site/tier.js";
+import { addTombstones } from "../site/tombstones.js";
 import type { Featured, Invite, Photo, Registration, Section } from "../storage.js";
 
 const id = z.string().min(1).max(100);
@@ -111,9 +112,10 @@ const sectionView = ({ id, section }: SectionRow) => ({
 /**
  * `attendees` is public and unauthenticated. Only the appview profiles are
  * cached (plugin KV), so a hit doesn't call the appview every time; who is
- * shown and still confirmed is read from storage on every request, so a
- * decline or a curation change takes effect at once. Profile changes show
- * up within the TTL. The route also sends `public, max-age=60`.
+ * shown and still confirmed is read from storage on every request, so the
+ * plugin's answer reflects a decline or curation change at once. The route
+ * also sends `public, max-age=60`, so a browser or edge cache may show the
+ * previous list for up to a minute. Profile changes show up within the TTL.
  */
 const PROFILES_CACHE_KEY = "cache:attendee-profiles";
 const ATTENDEES_CACHE_MS = 5 * 60 * 1000;
@@ -252,11 +254,15 @@ export function createSiteHandlers(
 		/** Photos (rows and objects) first, then the section. */
 		async sectionsDelete(ctx: RouteContext) {
 			const input = siteInputs.sectionsDelete.parse(ctx.input);
-			const result = await deleteSection(collections(ctx), await getBucket(), input.id);
+			const c = collections(ctx);
+			const photoIds = ((await photosFor(c.photos, [input.id])).get(input.id) ?? []).map((p) => p.id);
+			const result = await deleteSection(c, await getBucket(), input.id);
 			if (result === "has-photos") {
 				throw new PluginRouteError("NOT_CONFIGURED", "Photo storage is unavailable, so a section with photos can't be deleted yet.", 503);
 			}
 			if (!result) throw PluginRouteError.notFound("Section not found.");
+			// So re-running the buildtreat import doesn't bring them back.
+			await addTombstones(ctx.kv, [input.id, ...photoIds]);
 			return { deleted: true };
 		},
 
@@ -290,6 +296,7 @@ export function createSiteHandlers(
 			const input = siteInputs.photosDelete.parse(ctx.input);
 			const bucket = await requireBucket();
 			if (!(await deletePhoto(collections(ctx).photos, bucket, input.id))) throw PluginRouteError.notFound("Photo not found.");
+			await addTombstones(ctx.kv, [input.id]);
 			return { deleted: true };
 		},
 

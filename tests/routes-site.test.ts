@@ -249,3 +249,53 @@ describe("who's coming", () => {
 		expect(Object.keys(cache!.misses)).toEqual([ALICE]);
 	});
 });
+
+describe("re-running the import after deletes", () => {
+	it("doesn't bring back sections or photos an editor deleted", async () => {
+		const s = setup();
+		const form = await s.admin.formsSave(
+			s.ctx(
+				{
+					id: null,
+					revision: null,
+					definition: {
+						name: "R",
+						slug: "r",
+						settings: { deadline: null, submitLabel: "Go", declineLabel: "No", confirmationMessage: "" },
+						pages: [{ fields: [{ id: "name", type: "text", label: "Name", name: "name", required: true, width: "full" }] }],
+					},
+				},
+				ADMIN,
+			),
+		);
+		const P1 = "11111111-1111-4111-8111-111111111111";
+		const P2 = "22222222-2222-4222-8222-222222222222";
+		const exported = {
+			formId: form.id,
+			allowlist: [],
+			latePasses: [],
+			registrations: [],
+			sections: [
+				{ id: 2, title: "Schedule", body: "", visibility: "invited", position: 1, updated_at: "t", updated_by: "seed" },
+				{ id: 3, title: "Gone", body: "", visibility: "invited", position: 2, updated_at: "t", updated_by: "seed" },
+			],
+			photos: [
+				{ id: P1, section_id: 2, alt: "a", width: 4, height: 3, content_type: "image/png", position: 1, created_at: "t" },
+				{ id: P2, section_id: 3, alt: "b", width: 4, height: 3, content_type: "image/png", position: 1, created_at: "t" },
+			],
+		};
+		expect(await s.admin.importData(s.ctx(exported, ADMIN))).toMatchObject({ sections: 2, photos: 2 });
+		await s.site.photosDelete(s.ctx({ id: P1 }, EDITOR));
+		await s.site.sectionsDelete(s.ctx({ id: "bt-3" }, EDITOR));
+
+		const again = await s.admin.importData(s.ctx(exported, ADMIN));
+		expect(again).toMatchObject({ sections: 0, photos: 0 });
+		expect(again.notes).toEqual(
+			expect.arrayContaining([
+				"skipped section 3: deleted since an earlier import",
+				`skipped photo ${P1}: deleted since an earlier import`,
+			]),
+		);
+		expect([await s.storage.sections.get("bt-3"), await s.storage.photos.get(P1), await s.storage.photos.get(P2)]).toEqual([null, null, null]);
+	});
+});

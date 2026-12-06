@@ -6,6 +6,7 @@ import { registrationsCsv } from "../csv.js";
 import { parseFormDefinition } from "../forms/schema.js";
 import { activateForm, getActiveForm, getForm, listForms, saveForm } from "../forms/store.js";
 import { importBuildtreat } from "../import.js";
+import { tombstones } from "../site/tombstones.js";
 import { addInvites, listInvites, removeInvite } from "../invites.js";
 import { editRegistration, listRegistrations, registrationCounts } from "../registrations.js";
 import type { Featured, Invite, Photo, Registration, Section, StoredForm } from "../storage.js";
@@ -183,6 +184,7 @@ export function createAdminHandlers(opts: { now?: () => Date } = {}) {
 				},
 				input,
 				now(),
+				await tombstones(ctx.kv),
 			);
 		},
 	};
