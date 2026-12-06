@@ -25,7 +25,7 @@ import { broadcastHtml } from "../messaging/email-html.js";
 import { isEmail, sendEmail } from "../messaging/email.js";
 import type { SendResult } from "../messaging/result.js";
 import { DEFAULT_DM_PDS, readDmConfig } from "../settings.js";
-import { type Broadcast, type BroadcastRecipient, type Invite, queryAll, type Registration, type StoredForm } from "../storage.js";
+import { type Broadcast, type BroadcastRecipient, type Invite, queryAll, type Registration, type StoredForm, type WaitlistEntry } from "../storage.js";
 import { listRegistrations } from "../registrations.js";
 
 const channel = z.enum(CHANNELS);
@@ -63,6 +63,7 @@ function collections(ctx: RouteContext) {
 		registrations: ctx.storage.registrations as StorageCollection<Registration>,
 		broadcasts: ctx.storage.broadcasts as StorageCollection<Broadcast>,
 		broadcastRecipients: ctx.storage.broadcastRecipients as StorageCollection<BroadcastRecipient>,
+		waitlist: ctx.storage.waitlist as StorageCollection<WaitlistEntry>,
 	};
 }
 
@@ -108,7 +109,8 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 		const active = await getActiveForm(c.forms, ctx.kv);
 		const registrations = active ? await listRegistrations(c.registrations, active.id) : [];
 		const invites = (await queryAll(c.invites, {})).map((r) => r.data);
-		return buildPeople(invites, registrations, active?.form ?? null);
+		const waitlist = (await queryAll(c.waitlist, {})).map((r) => r.data);
+		return buildPeople(invites, registrations, active?.form ?? null, waitlist);
 	}
 
 	async function requireDmConfig(ctx: RouteContext) {

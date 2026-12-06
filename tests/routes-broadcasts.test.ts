@@ -104,6 +104,18 @@ describe("broadcasts/audiences", () => {
 		expect(res.audiences.find((a) => a.id === "confirmed")!.counts).toEqual({ email: 1, dm: 1 });
 	});
 
+	it("emails the waitlist: waiting entries without an invite", async () => {
+		const s = setup();
+		await seed(s);
+		const dave = "did:plc:dddddddddddddddddddddddd";
+		await s.storage.waitlist.put(dave, { did: dave, handle: "dave.test", email: "dave@example.com", status: "waiting", createdAt: "t", promotedAt: null });
+		await s.storage.waitlist.put(CAROL, { did: CAROL, handle: null, email: "carol@example.com", status: "promoted", createdAt: "t", promotedAt: "t" });
+		const res = await s.broadcasts.audiences(s.ctx({}));
+		expect(res.audiences.find((a) => a.id === "waitlist")).toEqual({ id: "waitlist", label: "Waitlist", counts: { email: 1, dm: 1 } });
+		await s.broadcasts.send(s.ctx({ channel: "email", audience: "waitlist", extras: [], subject: "Space opened", body: "Hi" }));
+		expect(s.mail.map((m) => m.to)).toEqual(["dave@example.com"]);
+	});
+
 	it("reports unconfigured channels", async () => {
 		const s = setup({ email: false, dm: false });
 		expect((await s.broadcasts.audiences(s.ctx({}))).channels).toEqual({ email: false, dm: false });

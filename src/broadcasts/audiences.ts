@@ -2,7 +2,7 @@ import type { FormDefinition } from "../forms/types.js";
 import { isDid, normalizeHandle } from "../identity.js";
 import { HANDLE_RE } from "../invites.js";
 import { emailOf, isEmail } from "../messaging/email.js";
-import type { Invite, Registration, RegistrationStatus } from "../storage.js";
+import type { Invite, Registration, RegistrationStatus, WaitlistEntry } from "../storage.js";
 
 /**
  * Who a broadcast reaches. Pure: callers load invites and the active form's
@@ -18,7 +18,7 @@ import type { Invite, Registration, RegistrationStatus } from "../storage.js";
 export const CHANNELS = ["email", "dm"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-export const AUDIENCES = ["invited", "confirmed", "declined", "no_response"] as const;
+export const AUDIENCES = ["invited", "confirmed", "declined", "no_response", "waitlist"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
 export const audienceLabels: Record<Audience, string> = {
@@ -26,6 +26,7 @@ export const audienceLabels: Record<Audience, string> = {
 	confirmed: "Confirmed",
 	declined: "Declined",
 	no_response: "Invited, no response",
+	waitlist: "Waitlist",
 };
 
 /** Everyone the plugin knows: invitees and registrants, once each. */
@@ -34,12 +35,14 @@ export interface Person {
 	key: string;
 	did: string | null;
 	handle: string | null;
-	/** From the registration's email field; null without one. */
+	/** From the registration's email field, else the waitlist entry's; null without either. */
 	email: string | null;
 	/** Holds an allow invite or a late pass. */
 	invited: boolean;
 	/** Registration status on the active form; null without one. */
 	status: RegistrationStatus | null;
+	/** Has a `waiting` waitlist entry. */
+	waiting: boolean;
 }
 
 /** One address on one broadcast. `key` is unique within the broadcast. */
@@ -51,11 +54,18 @@ export interface Recipient {
 }
 
 /**
- * Merge invites with registrations. Registrations are keyed by DID; an
- * invite joins its person by DID, else (not yet pinned) by handle. An allow
- * invite and a late pass for one person collapse into one entry.
+ * Merge invites with registrations and the waitlist. Registrations and
+ * waitlist entries are keyed by DID; an invite joins its person by DID, else
+ * (not yet pinned) by handle. An allow invite and a late pass for one person
+ * collapse into one entry. A waitlist entry's email (promoted or not) fills
+ * in for a missing registration email.
  */
-export function buildPeople(invites: Invite[], registrations: Registration[], form: FormDefinition | null): Person[] {
+export function buildPeople(
+	invites: Invite[],
+	registrations: Registration[],
+	form: FormDefinition | null,
+	waitlist: WaitlistEntry[] = [],
+): Person[] {
 	const byKey = new Map<string, Person>();
 	const byHandle = new Map<string, Person>();
 	const add = (p: Person) => {
@@ -71,7 +81,22 @@ export function buildPeople(invites: Invite[], registrations: Registration[], fo
 			email: form ? emailOf(form, r) : null,
 			invited: false,
 			status: r.status,
+			waiting: false,
 		});
+	}
+	for (const w of waitlist) {
+		const waiting = w.status === "waiting";
+		const existing = byKey.get(w.did);
+		if (existing) {
+			existing.waiting ||= waiting;
+			existing.email ??= w.email;
+			if (!existing.handle && w.handle) {
+				existing.handle = w.handle;
+				byHandle.set(w.handle, existing);
+			}
+			continue;
+		}
+		add({ key: w.did, did: w.did, handle: w.handle, email: w.email, invited: false, status: null, waiting });
 	}
 	for (const inv of invites) {
 		const existing = inv.did ? byKey.get(inv.did) : inv.handle ? byHandle.get(inv.handle) : undefined;
@@ -91,6 +116,7 @@ export function buildPeople(invites: Invite[], registrations: Registration[], fo
 			email: null,
 			invited: true,
 			status: null,
+			waiting: false,
 		});
 	}
 	return [...byKey.values()].sort((a, b) => (a.handle ?? a.key).localeCompare(b.handle ?? b.key));
@@ -106,6 +132,9 @@ export function audienceMembers(audience: Audience, people: Person[]): Person[] 
 			return people.filter((p) => p.status === "declined");
 		case "no_response":
 			return people.filter((p) => p.invited && p.status === null);
+		case "waitlist":
+			// Still asking in: a waiting entry and no invite since.
+			return people.filter((p) => p.waiting && !p.invited);
 	}
 }
 
