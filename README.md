@@ -115,7 +115,7 @@ All routes live under `/_emdash/api/plugins/gathering/`. Every route except `att
 
 | Route | Who | Input | Returns |
 |---|---|---|---|
-| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration, waitlist }`. `form` and `registration` are only sent to organizers and to guests with an invite or a late pass (a late pass alone counts). `waitlist` is `"member"` while the guest has a waiting waitlist entry, else `"none"`. |
+| `me` | signed-in (`content:read`) | — | `{ did, handle, tier, invited, latePass, gate, form, registration, waitlist }`. `form` and `registration` are only sent to organizers and to guests with an invite or a late pass (a late pass alone counts). `waitlist` is `"member"` while the guest has a waiting waitlist entry and no invite, else `"none"`. |
 | `register` | signed-in + invited | `{ answers }` | `{ registration }`. Errors: 400 `{ errors }`, 403 when not invited or the deadline has passed, 404 when no form is active. |
 | `decline` | signed-in + invited | `{}` | `{ registration }`. Declining stays open after the deadline. |
 | `waitlist/join` | signed-in, not invited | `{ email }` | `{ waitlist: "member", entry }`. Rejoining updates the email. Errors: 400 bad email, 409 already invited (allowlist or late pass). |
@@ -258,11 +258,14 @@ It's escaped first and wrapped in a plain layout. The markdown source is also se
 
 Any atproto account can sign in on a site that signs guests in itself, so a guest without an invite needs a way to ask in.
 
-- **Joining.** `waitlist/join { email }` is for a signed-in guest with neither an invite nor a late pass. An invited guest gets a 409 and no row.
+- **Joining.** `waitlist/join { email }` is for a signed-in guest with neither an invite nor a late pass. An invited guest gets a 409 and no row, whatever the email.
   - The email must match buildtreat's rule (`something@something.tld`, no spaces) and be at most 320 characters after trimming.
   - Joining again updates the email. The entry is keyed by DID, so there's one per guest.
   - The handle stored is the **appview-verified** one, for display. If the appview lookup fails, an earlier handle is kept, never cleared. `me` refreshes it when the verified handle changes.
 - **Promoting** adds an `allow` invite **by DID** (through the same code as `invites/add`), so it never depends on the stored handle. If the DID already holds an invite (an allow invite pinned to it, or a late pass), nothing is added. Either way the entry is marked `promoted`; a repeat promote keeps the first `promotedAt`.
+  - An allow invite for the guest's handle that hasn't been pinned yet doesn't count: the stored handle may be out of date, and a DID invite admits them for certain. The allowlist then shows both rows until one is removed.
+- **Invited another way.** If an organizer adds a waitlister to the allowlist directly, `me` reports `"none"` to them and, on their next visit, marks the entry `promoted`.
+- **A join racing a promote** can't put an invited guest back on the list: the join re-checks invites before rewriting a promoted entry, and again after losing a write race, and answers 409 if they're in.
 - **Removing** an invite doesn't touch the waitlist. If a promoted guest loses their invite, `me` reports `"none"` and they can join again, which puts the entry back to `waiting`.
 - **The site's strip** reads `me.waitlist`: the join form for `"none"`, "you're on the list" for `"member"`.
 

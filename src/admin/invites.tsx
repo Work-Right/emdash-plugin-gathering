@@ -181,17 +181,21 @@ function Waitlist({ onPromoted }: { onPromoted: () => void }) {
 	const [error, setError] = React.useState<string | null>(null);
 	const [note, setNote] = React.useState<string | null>(null);
 
-	const load = React.useCallback(async () => {
+	/** Null on success, else the error. A failed reload keeps the rows already shown. */
+	const load = React.useCallback(async (): Promise<string | null> => {
 		try {
 			setData(await call<WaitlistData>("waitlist/list"));
+			return null;
 		} catch (e) {
-			setError(messageOf(e, "The waitlist couldn't be loaded."));
-			setData({ entries: [], counts: { waiting: 0, promoted: 0 } });
+			setData((prev) => prev ?? { entries: [], counts: { waiting: 0, promoted: 0 } });
+			return messageOf(e, "The waitlist couldn't be loaded.");
 		}
 	}, []);
 
 	React.useEffect(() => {
-		void load();
+		void load().then((failed) => {
+			if (failed) setError(failed);
+		});
 	}, [load]);
 
 	const act = async (run: () => Promise<string>) => {
@@ -199,13 +203,16 @@ function Waitlist({ onPromoted }: { onPromoted: () => void }) {
 		setError(null);
 		setNote(null);
 		let message: string | null = null;
+		let failed: string | null = null;
 		try {
 			message = await run();
 		} catch (e) {
-			setError(messageOf(e, "That didn't work."));
+			failed = messageOf(e, "That didn't work.");
 		}
-		// Refresh first, so the note never sits over a stale row.
-		await load();
+		// Refresh first, so the note never sits over a stale row. The action's
+		// own error wins over a failed refresh.
+		const reloadFailed = await load();
+		setError(failed ?? reloadFailed);
 		setNote(message);
 		setBusy(false);
 	};

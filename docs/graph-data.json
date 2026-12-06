@@ -43,6 +43,28 @@
       "created_at": "2026-12-05T23:18:17.756875-08:00",
       "updated_at": "2026-12-05T23:18:17.756875-08:00",
       "metadata_json": "{\"branch\":\"sesh/gathering-waitlist\",\"confidence\":90}"
+    },
+    {
+      "id": 5,
+      "change_id": "7a5bf36a-d53c-4f3c-b1d3-29c9678c294f",
+      "node_type": "action",
+      "title": "Implemented waitlist: storage, routes, audience, import, admin UI",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-05T23:29:18.366507-08:00",
+      "updated_at": "2026-12-05T23:29:18.366507-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-waitlist\",\"commit\":\"a302a81\",\"confidence\":90}"
+    },
+    {
+      "id": 6,
+      "change_id": "66ae8ae3-700e-4343-ac18-a3eb8da9b4f1",
+      "node_type": "outcome",
+      "title": "375 tests pass; smoke-tested on EmDash 1.7.0 scratch site",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-05T23:29:18.385706-08:00",
+      "updated_at": "2026-12-05T23:29:18.385706-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-waitlist\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -89,6 +111,28 @@
       "weight": 1.0,
       "rationale": "rejected",
       "created_at": "2026-12-05T23:18:17.777361-08:00"
+    },
+    {
+      "id": 5,
+      "from_node_id": 4,
+      "to_node_id": 5,
+      "from_change_id": "4a184730-fa4e-477e-bfeb-5e025b8f0270",
+      "to_change_id": "7a5bf36a-d53c-4f3c-b1d3-29c9678c294f",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implementation",
+      "created_at": "2026-12-05T23:29:18.372374-08:00"
+    },
+    {
+      "id": 6,
+      "from_node_id": 5,
+      "to_node_id": 6,
+      "from_change_id": "7a5bf36a-d53c-4f3c-b1d3-29c9678c294f",
+      "to_change_id": "66ae8ae3-700e-4343-ac18-a3eb8da9b4f1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-05T23:29:18.392492-08:00"
     }
   ]
 }

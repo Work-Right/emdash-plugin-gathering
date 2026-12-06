@@ -9,7 +9,7 @@ import { didFromUser, type Tier, viewerTier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { confirmRegistration, declineRegistration, getRegistration } from "../registrations.js";
 import type { Invite, Registration, StoredForm, WaitlistEntry } from "../storage.js";
-import { backfillHandle, getWaitlistEntry, isWaitlistEmail, joinWaitlist, type WaitlistState, waitlistState } from "../waitlist.js";
+import { backfillHandle, getWaitlistEntry, isWaitlistEmail, joinWaitlist, markPromoted, type WaitlistState, waitlistState } from "../waitlist.js";
 
 export const registerInput = z.object({ answers: z.record(z.string(), z.unknown()) });
 export const declineInput = z.object({}).passthrough();
@@ -80,7 +80,11 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 			const { waitlist: waitlistColl } = collections(ctx);
 			const entry = await getWaitlistEntry(waitlistColl, who.did);
 			if (entry && who.handle && entry.handle !== who.handle) await backfillHandle(waitlistColl, who.did, who.handle);
-			const waitlist = waitlistState(entry);
+			const isIn = who.invited || who.latePass;
+			// Invited some other way than Promote (e.g. added to the allowlist by
+			// handle): they're in, so the entry stops counting as waiting.
+			if (isIn && entry?.status === "waiting") await markPromoted(waitlistColl, who.did, now().toISOString());
+			const waitlist: WaitlistState = isIn ? "none" : waitlistState(entry);
 			if (tier === "public") {
 				return { ...who, tier, gate: null, form: null, registration: null, waitlist };
 			}
@@ -106,16 +110,21 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 		 */
 		async waitlistJoin(ctx: RouteContext): Promise<{ waitlist: WaitlistState; entry: WaitlistEntry }> {
 			const who = await lookup(ctx, siteGuests);
+			const alreadyInvited = () => PluginRouteError.conflict("You're already invited.");
+			if (who.invited || who.latePass) throw alreadyInvited();
 			const parsed = waitlistJoinInput.safeParse(ctx.input ?? {});
 			const email = parsed.success ? parsed.data.email.trim() : "";
 			if (!isWaitlistEmail(email)) throw PluginRouteError.badRequest("Enter a valid email so we can reach you.");
-			if (who.invited || who.latePass) throw PluginRouteError.conflict("You're already invited.");
-			const entry = await joinWaitlist(collections(ctx).waitlist, {
+			const { invites, waitlist } = collections(ctx);
+			const visitorWho = { did: who.did, verifiedHandle: who.handle };
+			const entry = await joinWaitlist(waitlist, {
 				did: who.did,
 				handle: who.handle,
 				email,
 				now: now().toISOString(),
+				isInvited: async () => (await matchInvite(invites, "allow", visitorWho)) || (await matchInvite(invites, "latePass", visitorWho)),
 			});
+			if (!entry) throw alreadyInvited();
 			return { waitlist: waitlistState(entry), entry };
 		},
 

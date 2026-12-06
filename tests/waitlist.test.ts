@@ -8,6 +8,7 @@ import {
 	isWaitlistEmail,
 	joinWaitlist,
 	listWaitlist,
+	markPromoted,
 	promoteWaitlistEntry,
 	removeWaitlistEntry,
 	waitlistCounts,
@@ -30,6 +31,7 @@ describe("isWaitlistEmail", () => {
 		expect(isWaitlistEmail("a@b")).toBe(false);
 		expect(isWaitlistEmail("a b@c.co")).toBe(false);
 		expect(isWaitlistEmail("")).toBe(false);
+		expect(isWaitlistEmail(`${"x".repeat(310)}@example.com`)).toBe(false);
 	});
 });
 
@@ -61,22 +63,70 @@ describe("joinWaitlist", () => {
 		const { waitlist } = colls();
 		await joinWaitlist(waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T0 });
 		const entry = await joinWaitlist(waitlist, { did: ALICE, handle: null, email: "b@example.com", now: T1 });
-		expect(entry.handle).toBe("alice.example");
-		expect(entry.email).toBe("b@example.com");
+		expect(entry!.handle).toBe("alice.example");
+		expect(entry!.email).toBe("b@example.com");
 	});
 
 	it("takes a newly verified handle", async () => {
 		const { waitlist } = colls();
 		await joinWaitlist(waitlist, { did: ALICE, handle: null, email: "a@example.com", now: T0 });
-		expect((await joinWaitlist(waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T1 })).handle).toBe("alice.example");
+		expect((await joinWaitlist(waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T1 }))!.handle).toBe("alice.example");
 	});
 
 	it("puts a promoted entry back to waiting (its invite was removed)", async () => {
 		const c = colls();
 		await joinWaitlist(c.waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T0 });
 		await promoteWaitlistEntry(c, ALICE, T1);
-		const entry = await joinWaitlist(c.waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T2 });
+		const entry = await joinWaitlist(c.waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T2, isInvited: async () => false });
 		expect(entry).toMatchObject({ status: "waiting", promotedAt: null, createdAt: T0 });
+	});
+});
+
+describe("joinWaitlist racing a promote", () => {
+	it("re-checks invites before rewriting a promoted entry, and refuses if invited", async () => {
+		const c = colls();
+		await joinWaitlist(c.waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T0 });
+		await promoteWaitlistEntry(c, ALICE, T1);
+		const invited = async () => (await c.invites.query({ where: { did: ALICE }, limit: 1 })).items.length > 0;
+		expect(await joinWaitlist(c.waitlist, { did: ALICE, handle: null, email: "b@example.com", now: T2, isInvited: invited })).toBeNull();
+		expect(await getWaitlistEntry(c.waitlist, ALICE)).toMatchObject({ status: "promoted", promotedAt: T1, email: "a@example.com" });
+	});
+
+	it("re-checks after losing a write race (a promote landed between read and write)", async () => {
+		const c = colls();
+		await joinWaitlist(c.waitlist, { did: ALICE, handle: "alice.example", email: "a@example.com", now: T0 });
+		let checks = 0;
+		// Simulate: the first compareAndSet loses to a concurrent promote.
+		const realCas = c.waitlist.compareAndSet.bind(c.waitlist);
+		let raced = false;
+		c.waitlist.compareAndSet = async (id, rev, data) => {
+			if (!raced) {
+				raced = true;
+				await promoteWaitlistEntry(c, ALICE, T1);
+			}
+			return realCas(id, rev, data);
+		};
+		const res = await joinWaitlist(c.waitlist, {
+			did: ALICE,
+			handle: null,
+			email: "b@example.com",
+			now: T2,
+			isInvited: async () => {
+				checks++;
+				return (await c.invites.count()) > 0;
+			},
+		});
+		expect(res).toBeNull();
+		expect(checks).toBe(1);
+		expect(await getWaitlistEntry(c.waitlist, ALICE)).toMatchObject({ status: "promoted" });
+	});
+
+	it("doesn't re-check on a plain first join", async () => {
+		const c = colls();
+		let checks = 0;
+		const entry = await joinWaitlist(c.waitlist, { did: ALICE, handle: null, email: "a@example.com", now: T0, isInvited: async () => (checks++, false) });
+		expect(entry).toMatchObject({ status: "waiting" });
+		expect(checks).toBe(0);
 	});
 });
 
@@ -89,6 +139,18 @@ describe("backfillHandle", () => {
 		await backfillHandle(waitlist, ALICE, "alice.new");
 		expect((await getWaitlistEntry(waitlist, ALICE))!.handle).toBe("alice.new");
 		await backfillHandle(waitlist, BOB, "bob.example");
+		expect(await getWaitlistEntry(waitlist, BOB)).toBeNull();
+	});
+});
+
+describe("markPromoted", () => {
+	it("marks a waiting entry promoted once, and ignores a missing one", async () => {
+		const { waitlist } = colls();
+		await joinWaitlist(waitlist, { did: ALICE, handle: null, email: "a@example.com", now: T0 });
+		await markPromoted(waitlist, ALICE, T1);
+		await markPromoted(waitlist, ALICE, T2);
+		expect(await getWaitlistEntry(waitlist, ALICE)).toMatchObject({ status: "promoted", promotedAt: T1 });
+		await markPromoted(waitlist, BOB, T1);
 		expect(await getWaitlistEntry(waitlist, BOB)).toBeNull();
 	});
 });

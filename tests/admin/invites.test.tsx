@@ -188,6 +188,24 @@ describe("Waitlist section", () => {
 		await waitFor(() => expect(w.queryByText("dana.test")).toBeNull());
 	});
 
+	it("keeps the table when a reload after an action fails", async () => {
+		const stub = api();
+		vi.stubGlobal("confirm", vi.fn(() => true));
+		render(<InvitesPage />);
+		const w = await section();
+		await w.findByText("dana.test");
+		let lists = 0;
+		const original = stub.fetchMock.getMockImplementation()!;
+		stub.fetchMock.mockImplementation(async (input, init) => {
+			if (String(input).endsWith("/waitlist/list") && ++lists >= 1) return fail(500, "Storage hiccup.");
+			return original(input, init);
+		});
+		fireEvent.click(w.getByRole("button", { name: "Remove dana.test from the waitlist" }));
+		expect(await w.findByText("Storage hiccup.")).toBeTruthy();
+		expect(w.getByText(ERIN)).toBeTruthy();
+		expect(w.queryByText("No one on the waitlist yet.")).toBeNull();
+	});
+
 	it("shows a failed promote as an error", async () => {
 		api({ promote: () => fail(404, "Not on the waitlist.") });
 		vi.stubGlobal("confirm", vi.fn(() => true));

@@ -158,6 +158,20 @@ describe("waitlist/join", () => {
 		expect(await storage.waitlist.count()).toBe(0);
 	});
 
+	it("refuses an invited guest with 409 even when the email is bad", async () => {
+		const { handlers, ctx } = await setup();
+		await expect(handlers.waitlistJoin(ctx(visitor(ALICE), { email: "" }))).rejects.toMatchObject({ status: 409 });
+	});
+
+	it("me reports none to a waitlister invited another way, and marks the entry promoted", async () => {
+		const s = await setup();
+		await s.handlers.waitlistJoin(s.ctx(visitor(BOB), { email: "bob@example.com" }));
+		// Invited by handle from the allowlist, not through Promote.
+		await addInvites(s.storage.invites, "allow", ["bob.example"], "t2");
+		expect(await s.handlers.me(s.ctx(visitor(BOB)))).toMatchObject({ tier: "invited", waitlist: "none" });
+		expect(await s.storage.waitlist.get(BOB)).toMatchObject({ status: "promoted", promotedAt: "2026-09-01T00:00:00.000Z" });
+	});
+
 	it("rejects a bad email and anyone not signed in with atproto", async () => {
 		const { handlers, ctx, storage } = await setup();
 		for (const email of ["nope", "a@b", "", `${"x".repeat(320)}@example.com`]) {

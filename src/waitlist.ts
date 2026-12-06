@@ -1,6 +1,7 @@
 import type { StorageCollection } from "emdash";
 
 import { addInvites } from "./invites.js";
+import { isEmail } from "./messaging/email.js";
 import { type Invite, queryAll, type WaitlistEntry } from "./storage.js";
 
 /**
@@ -11,12 +12,14 @@ import { type Invite, queryAll, type WaitlistEntry } from "./storage.js";
 
 type Coll = StorageCollection<WaitlistEntry>;
 
-/** buildtreat's email rule (db.ts EMAIL_RE), shared with its survey. */
-export const WAITLIST_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const EMAIL_MAX = 320;
 
+/**
+ * buildtreat's email rule (db.ts EMAIL_RE), which is also the rule email
+ * broadcasts use (messaging/email.ts), so every waitlist address is sendable.
+ */
 export function isWaitlistEmail(email: string): boolean {
-	return email.length <= EMAIL_MAX && WAITLIST_EMAIL_RE.test(email);
+	return email.length <= EMAIL_MAX && isEmail(email);
 }
 
 /** `"member"` while a `waiting` entry exists; the site shows the join form otherwise. */
@@ -34,14 +37,19 @@ const MAX_ATTEMPTS = 3;
  * `createdAt`. A null handle (the appview lookup failed this time) never
  * replaces a stored one (buildtreat #83). A promoted entry goes back to
  * `waiting`: the guest is uninvited again, so their invite was removed.
+ *
+ * A promote can land between the caller's invite check and this write. So
+ * before rewriting a promoted entry, and after losing a write race, this asks
+ * `isInvited` again and returns null (write nothing) if the guest is in.
  */
 export async function joinWaitlist(
 	coll: Coll,
-	args: { did: string; handle: string | null; email: string; now: string },
-): Promise<WaitlistEntry> {
+	args: { did: string; handle: string | null; email: string; now: string; isInvited?: () => Promise<boolean> },
+): Promise<WaitlistEntry | null> {
 	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
 		const current = await coll.getVersioned(args.did);
 		const existing = current?.value ?? null;
+		if ((attempt > 0 || existing?.status === "promoted") && args.isInvited && (await args.isInvited())) return null;
 		const entry: WaitlistEntry = {
 			did: args.did,
 			handle: args.handle ?? existing?.handle ?? null,
@@ -54,6 +62,15 @@ export async function joinWaitlist(
 		if (res.applied) return entry;
 	}
 	throw new Error("waitlist: the entry kept changing while joining");
+}
+
+/**
+ * Mark a waiting entry promoted, keeping the first `promotedAt`. Used when a
+ * waitlister turns out to be invited some other way (an organizer added them
+ * to the allowlist directly), so the list stops showing them as waiting.
+ */
+export async function markPromoted(coll: Coll, did: string, now: string): Promise<void> {
+	await coll.updateIf(did, { where: { status: "waiting" }, set: { status: "promoted", promotedAt: now } });
 }
 
 export async function getWaitlistEntry(coll: Coll, did: string): Promise<WaitlistEntry | null> {
@@ -109,7 +126,7 @@ export async function promoteWaitlistEntry(
 		if (res.added.length > 0) invite = "added";
 	}
 
-	await storage.waitlist.updateIf(did, { where: { status: "waiting" }, set: { status: "promoted", promotedAt: now } });
+	await markPromoted(storage.waitlist, did, now);
 	// Removed meanwhile: the invite stands, so report what was promoted.
 	const entry = (await storage.waitlist.get(did)) ?? { ...before, status: "promoted", promotedAt: before.promotedAt ?? now };
 	return { entry, invite };
