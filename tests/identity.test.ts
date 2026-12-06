@@ -19,6 +19,24 @@ describe("isDid", () => {
 });
 
 describe("didFromUser", () => {
+	it("takes a site-asserted guest DID from the caller id", () => {
+		expect(didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "guest@guest.invalid" })).toBe(
+			"did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		);
+		expect(didFromUser({ id: "did:web:example.com", email: "" })).toBe("did:web:example.com");
+	});
+	it("prefers the caller id over the synthetic email", () => {
+		expect(
+			didFromUser({ id: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", email: "did-plc-qqqqqqqqqqqqqqqqqqqqqqqq@atproto.invalid" }),
+		).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
+	});
+	it("ignores ordinary EmDash user ids (ULIDs) and malformed DIDs in the id", () => {
+		expect(didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "someone@example.com" })).toBeNull();
+		expect(didFromUser({ id: "did:plc:not-base32!", email: "x@example.com" })).toBeNull();
+		expect(
+			didFromUser({ id: "01M94WAPPFJJ9YSENVVNDWSSDG", email: "did-plc-ewvi7nxzyoun6zhxrhs64oiz@atproto.invalid" }),
+		).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
+	});
 	it("recovers a did:plc from the Atmosphere synthetic email", () => {
 		expect(didFromUser({ email: "did-plc-ewvi7nxzyoun6zhxrhs64oiz@atproto.invalid" })).toBe("did:plc:ewvi7nxzyoun6zhxrhs64oiz");
 	});
