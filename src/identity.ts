@@ -3,14 +3,17 @@
  *
  * Two sources, in order:
  *
- * 1. **A site-asserted guest: the caller's `id` is a DID.** A site that signs
+ * 1. **A site-asserted guest: the caller's `id` is a DID**, honored only when
+ *    the site opts in with `gatheringPlugin({ siteGuests: true })`. A site that signs
  *    guests in itself (identity-only atproto OAuth, outside EmDash's users)
  *    calls plugin routes in-process via `runtime.handlePluginApiRoute(…, caller)`
  *    with `caller.id` set to the verified DID. This can't be forged from a
  *    browser: EmDash's HTTP dispatch sets the caller only from a real EmDash
  *    session, and EmDash user ids are ULIDs (`ulid()` in its Kysely auth
  *    adapter), never DIDs. Only server code running in the site's own worker
- *    can produce a DID-shaped caller id.
+ *    can produce a DID-shaped caller id. Opt-in, so a site that never meant to
+ *    sign guests in can't be exposed by in-process code that passes request
+ *    data into `handlePluginApiRoute`.
  * 2. **An Atmosphere Login user**, as below.
  *
  * EmDash's plugin `UserInfo` has no DID field. Atmosphere Login
@@ -45,10 +48,14 @@ function strictDid(value: string): string | null {
 	return null;
 }
 
-export function didFromUser(user: { id?: string; email: string } | null | undefined): string | null {
+export function didFromUser(
+	user: { id?: string; email: string } | null | undefined,
+	opts: { siteGuests?: boolean } = {},
+): string | null {
 	if (!user) return null;
 	if (typeof user.id === "string" && user.id.startsWith("did:")) {
-		return strictDid(user.id);
+		// Never fall through to the email for a DID-shaped id: it isn't an EmDash user.
+		return opts.siteGuests ? strictDid(user.id) : null;
 	}
 	const match = SYNTHETIC.exec(user.email);
 	if (!match) return null;

@@ -72,10 +72,10 @@ function collections(ctx: RouteContext) {
  * appview-verified handle. Fails closed: no DID, or any lookup error,
  * means public.
  */
-async function siteTier(ctx: RouteContext): Promise<Tier> {
+async function siteTier(ctx: RouteContext, siteGuests: boolean): Promise<Tier> {
 	const role = ctx.user?.role ?? null;
 	if (role !== null && role >= EDITOR_ROLE) return "organizer";
-	const did = didFromUser(ctx.user);
+	const did = didFromUser(ctx.user, { siteGuests });
 	if (!did) return "public";
 	try {
 		const { invites } = collections(ctx);
@@ -137,9 +137,10 @@ const notFound = () => pluginResponse({ status: 404, body: { kind: "text", value
  * up through `cloudflare:workers`. `now` is injectable for tests.
  */
 export function createSiteHandlers(
-	opts: { now?: () => Date; photosBinding?: string; bucket?: () => Promise<PhotoBucket | null> } = {},
+	opts: { now?: () => Date; photosBinding?: string; bucket?: () => Promise<PhotoBucket | null>; siteGuests?: boolean } = {},
 ) {
 	const now = () => (opts.now ?? (() => new Date()))().toISOString();
+	const siteGuests = opts.siteGuests ?? false;
 	const binding = opts.photosBinding ?? DEFAULT_PHOTOS_BINDING;
 	const getBucket = opts.bucket ?? (() => bucketFromEnv(binding));
 
@@ -152,7 +153,7 @@ export function createSiteHandlers(
 	return {
 		/** Visitor: the invited view of the site. Public visitors get nothing (the public site is EmDash content). */
 		async sections(ctx: RouteContext) {
-			const tier = pageTier(await siteTier(ctx));
+			const tier = pageTier(await siteTier(ctx, siteGuests));
 			if (tier === "public") return { tier, sections: [], updates: [] };
 			const c = collections(ctx);
 			const sections = (await listSections(c.sections)).filter((s) => canSee(tier, s.section.visibility));
@@ -181,7 +182,7 @@ export function createSiteHandlers(
 			const input = siteInputs.photosFile.parse(ctx.input ?? {});
 			if (!PHOTO_ID_RE.test(input.id)) return notFound();
 			// Visibility first: a photo the viewer can't see is a 404 in every state.
-			const photo = await photoForViewer(collections(ctx), input.id, await siteTier(ctx));
+			const photo = await photoForViewer(collections(ctx), input.id, await siteTier(ctx, siteGuests));
 			if (!photo) return notFound();
 			const bucket = await getBucket();
 			if (!bucket) return pluginResponse({ status: 503, body: { kind: "text", value: "Photo storage isn't set up yet." } });

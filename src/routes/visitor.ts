@@ -33,14 +33,14 @@ function collections(ctx: RouteContext) {
 }
 
 /** The signed-in atproto visitor's DID; anything else is a 401. */
-function requireVisitor(ctx: RouteContext): string {
-	const did = didFromUser(ctx.user);
+function requireVisitor(ctx: RouteContext, siteGuests: boolean): string {
+	const did = didFromUser(ctx.user, { siteGuests });
 	if (!did) throw PluginRouteError.unauthorized("Sign in with your atproto account.");
 	return did;
 }
 
-async function lookup(ctx: RouteContext) {
-	const did = requireVisitor(ctx);
+async function lookup(ctx: RouteContext, siteGuests: boolean) {
+	const did = requireVisitor(ctx, siteGuests);
 	const handle = await verifiedHandleFor(ctx.http, did);
 	const { invites } = collections(ctx);
 	const who = { did, verifiedHandle: handle };
@@ -50,8 +50,9 @@ async function lookup(ctx: RouteContext) {
 }
 
 /** Visitor routes. `now` is injectable for tests. */
-export function createVisitorHandlers(opts: { now?: () => Date } = {}) {
+export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boolean } = {}) {
 	const now = opts.now ?? (() => new Date());
+	const siteGuests = opts.siteGuests ?? false;
 
 	async function requireOpenForm(ctx: RouteContext) {
 		const { forms } = collections(ctx);
@@ -61,14 +62,14 @@ export function createVisitorHandlers(opts: { now?: () => Date } = {}) {
 	}
 
 	async function requireInvited(ctx: RouteContext) {
-		const who = await lookup(ctx);
+		const who = await lookup(ctx, siteGuests);
 		if (!who.invited && !who.latePass) throw PluginRouteError.forbidden("You're not on the invite list.");
 		return who;
 	}
 
 	return {
 		async me(ctx: RouteContext): Promise<MeResponse> {
-			const who = await lookup(ctx);
+			const who = await lookup(ctx, siteGuests);
 			const tier = viewerTier(ctx.user?.role ?? null, who.invited || who.latePass);
 			if (tier === "public") {
 				return { ...who, tier, gate: null, form: null, registration: null };
