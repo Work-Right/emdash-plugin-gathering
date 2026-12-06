@@ -159,7 +159,23 @@ describe("import", () => {
 		const res = await s.admin.importData(
 			s.ctx({ formId: id, allowlist: [{ handle: "alice.example", did: ALICE }], latePasses: [], registrations: [] }),
 		);
-		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, sections: 0, photos: 0, featured: 0, kept: 0, notes: [] });
+		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, sections: 0, photos: 0, featured: 0, waitlist: 0, kept: 0, notes: [] });
+	});
+
+	it("accepts waitlist rows", async () => {
+		const s = setup();
+		const id = await activeForm(s);
+		const res = await s.admin.importData(
+			s.ctx({
+				formId: id,
+				allowlist: [],
+				latePasses: [],
+				registrations: [],
+				waitlist: [{ did: ALICE, handle: "alice.example", email: "a@example.com", created_at: "2026-08-12T00:00:00Z", promoted_at: null }],
+			}),
+		);
+		expect(res.waitlist).toBe(1);
+		expect((await s.admin.waitlistList(s.ctx())).entries).toEqual([expect.objectContaining({ did: ALICE, status: "waiting" })]);
 	});
 
 	it("accepts site sections, photos and featured rows", async () => {

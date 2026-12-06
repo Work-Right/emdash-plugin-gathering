@@ -80,6 +80,18 @@ export const adminInputs = {
 			)
 			.max(5000)
 			.optional(),
+		waitlist: z
+			.array(
+				z.object({
+					did: z.string().max(400),
+					handle: z.string().max(300).nullable(),
+					email: z.string().max(1000),
+					created_at: z.string().max(100),
+					promoted_at: z.string().max(100).nullable(),
+				}),
+			)
+			.max(5000)
+			.optional(),
 	}),
 };
 
@@ -205,6 +217,7 @@ export function createAdminHandlers(opts: { now?: () => Date } = {}) {
 					sections: ctx.storage.sections as StorageCollection<Section>,
 					photos: ctx.storage.photos as StorageCollection<Photo>,
 					featured: ctx.storage.featured as StorageCollection<Featured>,
+					waitlist: collections(ctx).waitlist,
 				},
 				input,
 				now(),
