@@ -118,6 +118,8 @@ describe("Form builder page", () => {
 		render(<FormBuilderPage />);
 		fireEvent.click(within((await screen.findByText("Registration")).closest("tr")!).getByRole("button", { name: "Edit Registration" }));
 		await screen.findByDisplayValue("Work email");
+		// Retyping the name passes through "" and must not lose the setting.
+		fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "" } });
 		fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "email" } });
 		expect((screen.getByLabelText("Email address field") as HTMLSelectElement).value).toBe("email");
 
@@ -129,6 +131,20 @@ describe("Form builder page", () => {
 		const def = (stub.callsTo("forms/save")[0]!.body as { definition: { settings: { emailField: unknown }; pages: Array<{ fields: Array<{ condition?: unknown }> }> } }).definition;
 		expect(def.settings.emailField).toBeNull();
 		expect(def.pages[0]!.fields[0]!.condition).toBeUndefined();
+	});
+
+	it("keeps dependants' conditions while a controller's name is retyped", async () => {
+		const stub = api();
+		render(<FormBuilderPage />);
+		fireEvent.click(within((await screen.findByText("Registration")).closest("tr")!).getByRole("button", { name: "Edit Registration" }));
+		await screen.findByDisplayValue("Getting there");
+		const name = screen.getAllByLabelText("Name")[0]!;
+		fireEvent.change(name, { target: { value: "" } });
+		fireEvent.change(name, { target: { value: "how" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(stub.callsTo("forms/save")).toHaveLength(1));
+		const fields = (stub.callsTo("forms/save")[0]!.body as { definition: { pages: Array<{ fields: Array<{ name: string; condition?: { field: string } }> }> } }).definition.pages[0]!.fields;
+		expect(fields[1]!.condition).toEqual({ field: "how", op: "eq", value: "fly" });
 	});
 
 	it("won't save a condition that points at a later field", async () => {

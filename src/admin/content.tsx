@@ -43,7 +43,22 @@ function today(): string {
 
 const textOf = (s: SectionView) => JSON.stringify([s.title, s.body, s.visibility, s.kind, s.publishedAt]);
 
-function Editor({ section, kind, onDone, onConflictReload }: { section: SectionView | null; kind: Kind; onDone: (message: string | null) => void; onConflictReload: () => void }) {
+function Editor({
+	sectionId,
+	section,
+	kind,
+	onDone,
+	onConflictReload,
+}: {
+	/** The section being edited (null for a new one). Kept even if it vanishes from the list. */
+	sectionId: string | null;
+	section: SectionView | null;
+	kind: Kind;
+	onDone: (message: string | null) => void;
+	onConflictReload: () => void;
+}) {
+	// Opened on an existing section that's no longer there (deleted elsewhere): never save it as a new one.
+	const gone = sectionId !== null && section === null;
 	const [title, setTitle] = React.useState(section?.title ?? "");
 	const [body, setBody] = React.useState(section?.body ?? "");
 	const [visibility, setVisibility] = React.useState<Visibility>(section?.visibility ?? "hidden");
@@ -68,7 +83,7 @@ function Editor({ section, kind, onDone, onConflictReload }: { section: SectionV
 		setError(null);
 		try {
 			await call("sections/save", {
-				id: section?.id ?? null,
+				id: sectionId,
 				revision: base.current?.revision ?? null,
 				title,
 				body,
@@ -86,6 +101,21 @@ function Editor({ section, kind, onDone, onConflictReload }: { section: SectionV
 	};
 
 	const noun = entryKind === "update" ? "update" : "section";
+	if (gone) {
+		return (
+			<section className="space-y-4 rounded-lg border p-4" aria-label="Section no longer exists">
+				<ErrorBanner message="This section was deleted elsewhere, so it can't be saved. Copy anything you need, then close." />
+				<Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+				<InputArea label="Body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
+				<div className="flex gap-2">
+					<Button disabled>{`Save ${noun}`}</Button>
+					<Button variant="outline" onClick={() => onDone(null)}>
+						Close
+					</Button>
+				</div>
+			</section>
+		);
+	}
 	return (
 		<section className="space-y-4 rounded-lg border p-4" aria-label={section ? `Edit ${section.title}` : `New ${noun}`}>
 			<h2 className="text-lg font-semibold">{section ? `Edit ${section.title}` : `New ${noun}`}</h2>
@@ -218,6 +248,7 @@ function Content() {
 				<div className="space-y-4">
 					<Editor
 						key={editing.id ?? `new-${editing.kind}`}
+						sectionId={editing.id}
 						section={current}
 						kind={editing.kind}
 						onConflictReload={() => {

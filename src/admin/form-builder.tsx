@@ -135,14 +135,21 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 	/** Every structural edit goes through here, so references stay valid. */
 	const change = (fn: (d: FormDefinition) => FormDefinition) => setDef((d) => (d ? reconcile(fn(d)) : d));
 	const setPage = (pi: number, patch: (page: FormPage) => FormPage) => change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pi ? patch(p) : p)) }));
+	// Not through `change`: a rename passes through intermediate names (even
+	// "") while the organizer types, so references follow the field instead
+	// of being reconciled away mid-edit.
 	const setField = (pi: number, fi: number, patch: Partial<FormField>) =>
-		change((d) => {
+		setDef((d) => {
+			if (!d) return d;
 			const before = d.pages[pi]!.fields[fi]!;
 			const renamed = patch.name !== undefined && patch.name !== before.name ? { from: before.name, to: patch.name } : null;
+			let emailField = d.settings.emailField ?? null;
+			// A renamed email field keeps being the email field; one that stops being an email field isn't.
+			if (renamed && emailField === renamed.from) emailField = renamed.to;
+			if (patch.type && patch.type !== "email" && before.type === "email" && emailField === (renamed?.to ?? before.name)) emailField = null;
 			return {
 				...d,
-				// A renamed email field keeps being the email field.
-				settings: renamed && d.settings.emailField === renamed.from ? { ...d.settings, emailField: renamed.to } : d.settings,
+				settings: { ...d.settings, emailField },
 				pages: d.pages.map((p, i) => ({
 					...p,
 					fields: p.fields.map((f, j) => {

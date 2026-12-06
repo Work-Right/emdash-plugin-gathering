@@ -98,6 +98,21 @@ describe("Invite-only content page", () => {
 		await waitFor(() => expect(stub.callsTo("sections/save")[0]!.body).toMatchObject({ revision: "rev-moved", body: "Typed but not saved" }));
 	});
 
+	it("won't save a section that was deleted elsewhere as a new one", async () => {
+		let gone = false;
+		const stub = stubApi({
+			"sections/list": () => ({ sections: gone ? [view("s2", "Draft notes")] : [view("s1", "Schedule"), view("s2", "Draft notes")], updates: [] }),
+			"sections/move": () => ((gone = true), { moved: true }),
+			"sections/save": () => ({ id: "x", revision: "r" }),
+		});
+		render(<ContentPage />);
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Schedule" }));
+		fireEvent.click(screen.getByRole("button", { name: "Move Draft notes up" }));
+		expect(await screen.findByText(/This section was deleted elsewhere/)).toBeTruthy();
+		expect((screen.getByRole("button", { name: "Save section" }) as HTMLButtonElement).disabled).toBe(true);
+		expect(stub.callsTo("sections/save")).toHaveLength(0);
+	});
+
 	it("defaults a new update's date to today in local time", async () => {
 		vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 5, 23, 30) });
 		api();
