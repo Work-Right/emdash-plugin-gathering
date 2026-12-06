@@ -26,18 +26,37 @@ describe("plugin wiring", () => {
 		expect(() => gatheringPlugin({ dmPds: "nope" })).toThrow(/URL/);
 	});
 
+	it("takes the photo bucket's binding name as an option and rejects a bad one", () => {
+		expect(gatheringPlugin({ photosBinding: "PRIVATE_PHOTOS" }).options).toEqual({ photosBinding: "PRIVATE_PHOTOS" });
+		expect(() => gatheringPlugin({ photosBinding: "not a binding" })).toThrow(/photosBinding/);
+		expect(() => createPlugin({ photosBinding: "" })).toThrow(/photosBinding/);
+	});
+
 	it("declares the settings schema on the plugin's admin", () => {
 		const plugin = createPlugin() as unknown as { admin: { settingsSchema: Record<string, { type: string }> } };
 		expect(plugin.admin.settingsSchema.dmAppPassword!.type).toBe("secret");
 	});
 
-	it("registers every route; visitor routes need content:read, organizer routes keep the admin default", () => {
+	it("registers every route with the permission it needs; only attendees is public", () => {
 		const plugin = createPlugin() as unknown as {
 			id: string;
-			routes: Record<string, { permission?: string; public?: boolean; response?: string }>;
+			routes: Record<string, { permission?: string; public?: boolean; response?: string; request?: { body?: string; maxBytes?: number } }>;
 		};
 		expect(plugin.id).toBe(PLUGIN_ID);
-		const visitorRoutes = ["me", "register", "decline"];
+		// Signed-in visitors; the plugin decides the tier itself.
+		const visitorRoutes = ["me", "register", "decline", "sections", "photos/file"];
+		// Editors and up (buildtreat's DEVELOPER_DIDS): site content, never registrant data.
+		const editorRoutes = [
+			"sections/list",
+			"sections/save",
+			"sections/move",
+			"sections/delete",
+			"photos/upload",
+			"photos/alt",
+			"photos/move",
+			"photos/delete",
+		];
+		// Admin (plugins:manage, EmDash's default): registrant data, including who's-coming curation.
 		const adminRoutes = [
 			"invites/list",
 			"invites/add",
@@ -56,11 +75,20 @@ describe("plugin wiring", () => {
 			"broadcasts/test",
 			"broadcasts/send",
 			"broadcasts/retry",
+			"featured/list",
+			"featured/set",
+			"featured/move",
 		];
-		expect(Object.keys(plugin.routes).sort()).toEqual([...visitorRoutes, ...adminRoutes].sort());
-		for (const r of visitorRoutes) expect(plugin.routes[r]!.permission).toBe("content:read");
-		for (const r of adminRoutes) expect(plugin.routes[r]!.permission).toBeUndefined();
-		for (const r of Object.values(plugin.routes)) expect(r.public).toBeFalsy();
+		const publicRoutes = ["attendees"];
+		expect(Object.keys(plugin.routes).sort()).toEqual([...visitorRoutes, ...editorRoutes, ...adminRoutes, ...publicRoutes].sort());
+		for (const r of visitorRoutes) expect(plugin.routes[r]!.permission, r).toBe("content:read");
+		for (const r of editorRoutes) expect(plugin.routes[r]!.permission, r).toBe("content:edit_any");
+		for (const r of adminRoutes) expect(plugin.routes[r]!.permission, r).toBeUndefined();
+		const publicNames = Object.entries(plugin.routes).filter(([, r]) => r.public).map(([n]) => n);
+		expect(publicNames).toEqual(publicRoutes);
 		expect(plugin.routes["registrations/export"]!.response).toBe("raw");
+		expect(plugin.routes["photos/file"]!.response).toBe("raw");
+		expect((plugin.routes.attendees as { cacheControl?: string }).cacheControl).toBe("public, max-age=60");
+		expect(plugin.routes["photos/upload"]!.request).toEqual({ body: "bytes", maxBytes: 8 * 1024 * 1024 });
 	});
 });

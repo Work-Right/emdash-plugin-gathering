@@ -119,7 +119,29 @@ describe("import", () => {
 		const res = await s.admin.importData(
 			s.ctx({ formId: id, allowlist: [{ handle: "alice.example", did: ALICE }], latePasses: [], registrations: [] }),
 		);
-		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, kept: 0, notes: [] });
+		expect(res).toEqual({ invites: 1, latePasses: 0, registrations: 0, sections: 0, photos: 0, featured: 0, kept: 0, notes: [] });
+	});
+
+	it("accepts site sections, photos and featured rows", async () => {
+		const s = setup();
+		const id = await activeForm(s);
+		const res = await s.admin.importData(
+			s.ctx({
+				formId: id,
+				allowlist: [],
+				latePasses: [],
+				registrations: [],
+				sections: [{ id: 2, title: "Schedule", body: "", visibility: "invited", position: 1, updated_at: "t", updated_by: "seed" }],
+				photos: [
+					{ id: "11111111-1111-4111-8111-111111111111", section_id: 2, alt: "", width: 4, height: 3, content_type: "image/webp", position: 1, created_at: "t" },
+				],
+				featured: [{ did: ALICE, blurb: "hi", shown: 1, position: 1, updated_at: "t" }],
+			}),
+		);
+		expect(res).toMatchObject({ sections: 1, photos: 1, featured: 1, notes: [] });
+		await expect(
+			s.admin.importData(s.ctx({ formId: id, allowlist: [], latePasses: [], registrations: [], featured: [{ did: ALICE, shown: 2 }] })),
+		).rejects.toThrow();
 	});
 
 	it("404s an unknown form", async () => {

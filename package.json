@@ -1,6 +1,6 @@
 {
 	"name": "@work-right/emdash-plugin-gathering",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Invite-only gatherings for EmDash: atproto-keyed invites, a registration form builder, broadcasts",
 	"type": "module",
 	"main": "src/index.ts",

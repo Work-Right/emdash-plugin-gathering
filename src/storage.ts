@@ -13,6 +13,9 @@ export const STORAGE = {
 	registrations: { indexes: ["status", "formId", "updatedAt"] },
 	broadcasts: { indexes: ["createdAt", "channel"] },
 	broadcastRecipients: { indexes: ["broadcastId", "status", "order"] },
+	sections: { indexes: ["kind", "position", "publishedAt"] },
+	photos: { indexes: ["sectionId", "position"] },
+	featured: { indexes: ["shown", "position"] },
 };
 
 export type InviteKind = "allow" | "latePass";
@@ -94,6 +97,50 @@ export interface BroadcastRecipient extends Recipient {
 	errorCode: string | null;
 	detail: string | null;
 	messageId: string | null;
+	updatedAt: string;
+}
+
+/**
+ * Who may see a site section. The plugin only stores invited and hidden
+ * sections: public ones are ordinary EmDash content on the site side (spec §6).
+ */
+export type SectionVisibility = "invited" | "hidden";
+export type SectionKind = "section" | "update";
+
+/** A site section (in the page flow) or a dated update (in the stream). */
+export interface Section {
+	title: string;
+	/** Markdown. */
+	body: string;
+	visibility: SectionVisibility;
+	kind: SectionKind;
+	/** YYYY-MM-DD for updates; null for sections. */
+	publishedAt: string | null;
+	/** Page order among sections (updates keep theirs but are ordered by date). */
+	position: number;
+	createdAt: string;
+	updatedAt: string;
+	/** EmDash user id of the last editor. */
+	updatedBy: string;
+}
+
+/** Layout data for a private photo. The bytes live in the R2 bucket under the photo id. */
+export interface Photo {
+	sectionId: string;
+	/** Empty until captioned; an uncaptioned photo is shown to Editors only. */
+	alt: string;
+	width: number;
+	height: number;
+	contentType: "image/jpeg" | "image/png" | "image/webp";
+	position: number;
+	createdAt: string;
+}
+
+/** Who's coming: one curated card per confirmed registrant, keyed by DID. */
+export interface Featured {
+	blurb: string;
+	shown: boolean;
+	position: number;
 	updatedAt: string;
 }
 

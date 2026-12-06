@@ -1,16 +1,16 @@
 # emdash-plugin-gathering
 
-Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account. Organizers keep an invite list, build the registration form, export the registrations, and message guests by email or Bluesky DM.
+Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account. Organizers keep an invite list, build the registration form, export the registrations, and message guests by email or Bluesky DM. Invited guests see sections and photos nobody else can, and the site can show who's coming.
 
 It's a **native** EmDash plugin (in-process). Sandboxed plugins can't see who the visitor is on routes visitors call, and this plugin needs to.
 
-Status: **0.2, Phase 2.**
+Status: **0.3, Phase 3.**
 
 | Area | Status |
 |---|---|
 | Invites, late passes, registration form engine, registrations, CSV export, buildtreat import | Done |
 | Broadcasts (email and Bluesky DM) | Done |
-| Tier-gated sections and photos | Not yet |
+| Invited and hidden sections, private photos, who's coming | Done |
 | React admin pages | Not yet |
 
 ## Install
@@ -26,7 +26,7 @@ export default defineConfig({
 		emdash({
 			authProviders: [atproto({ allowedDIDs: ["did:plc:…", "did:plc:…"] })],
 			plugins: [
-				gatheringPlugin(), // or gatheringPlugin({ dmPds: "https://your.pds.example" })
+				gatheringPlugin(), // options: { dmPds: "https://your.pds.example", photosBinding: "SITE_MEDIA" }
 				comailEmail({ from: "events@example.com" }), // any EmDash email provider works
 			],
 		}),
@@ -39,6 +39,18 @@ Capabilities:
   - `public.api.bsky.app`, to look up the handle the appview has verified for a DID;
   - the DM sender's PDS (`dmPds`, default `https://bsky.social`), for Bluesky DMs.
 - `email:send`, for email broadcasts through `ctx.email`. The plugin doesn't care which transport sends the mail; it uses whichever email provider the site has active. [`@work-right/emdash-plugin-comail`](https://github.com/Work-Right/emdash-plugin-comail) is one option.
+
+Private photos need an R2 bucket bound to the site. Plugin options must be serializable, so the plugin takes the binding's **name** (`photosBinding`, default `SITE_MEDIA`) and looks the bucket up per request through `cloudflare:workers`:
+
+```jsonc
+// wrangler.jsonc: a second bucket, never EmDash's media bucket
+"r2_buckets": [
+	{ "binding": "MEDIA", "bucket_name": "my-site-media" },
+	{ "binding": "SITE_MEDIA", "bucket_name": "my-site-private-photos" }
+]
+```
+
+Without the binding, photo upload and delete return 503 and the photo route returns 503. Section editing still works.
 
 Settings (Admin → Plugins → gathering):
 - `dmHandle`: the handle broadcast DMs are sent from.
@@ -57,12 +69,13 @@ Settings (Admin → Plugins → gathering):
   - A handle pinned to one DID never matches another.
 - **Late passes** let one person register past the form's deadline, whether or not they're on the allowlist.
 - **Roles:**
-  - Editors and Admins get the organizer tier.
-  - Registrant data and the organizer routes need `plugins:manage` (Admin).
+  - Editors and Admins get the organizer tier: they see hidden sections and uncaptioned photos.
+  - Editing site sections and photos needs `content:edit_any` (Editor). That's the role for people who write site copy but must not see registrant data (buildtreat's `DEVELOPER_DIDS`).
+  - Registrant data and the organizer routes need `plugins:manage` (Admin). This includes who's-coming curation, which lists confirmed registrants by name.
 
 ## Routes
 
-All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDash-Request` header.
+All routes live under `/_emdash/api/plugins/gathering/`. Every route except `attendees` is private. EmDash requires the `X-EmDash-Request: 1` header on private routes for **every** method, GET included.
 
 | Route | Who | Input | Returns |
 |---|---|---|---|
@@ -86,6 +99,20 @@ All routes live under `/_emdash/api/plugins/gathering/`. POSTs need the `X-EmDas
 | `broadcasts/test` | Admin | `{ channel, to, subject?, body }` | `{ message }`. Sends one message to an address or handle and records nothing. |
 | `broadcasts/list` | Admin | — | `{ broadcasts }`: newest first, each with `counts` (`pending`, `sent`, `failed`). |
 | `broadcasts/get` | Admin | `{ id }` | `{ broadcast }` with every recipient row (status, error code, detail). |
+| `sections` | signed-in (`content:read`) | — | `{ tier, sections, updates }`. This is the invited view: invited sections with their captioned photos, plus invited updates. Visitors without an invite get empty lists. Editors see the same page view, with no hidden content. |
+| `photos/file` | signed-in (`content:read`) | `?id=` | The photo's bytes (a raw response) if the viewer may see it; otherwise 404. 503 without the bucket. |
+| `sections/list` | Editor (`content:edit_any`) | — | `{ sections, updates }`: everything, including hidden content. Each entry has its `revision` and every photo. |
+| `sections/save` | Editor | `{ id \| null, revision \| null, title, body, visibility: "invited" \| "hidden", kind?: "section" \| "update", publishedAt? }` | `{ id, revision }`. Errors: 400 (validation, `public`, or an update without its revision), 404, 409 on a stale revision. |
+| `sections/move` | Editor | `{ id, direction: "up" \| "down" }` | `{ moved }` |
+| `sections/delete` | Editor | `{ id }` | `{ deleted }`. Deletes the section's photos (rows and objects) first. Returns 503 when the section has photos and there's no bucket. |
+| `photos/upload` | Editor | raw image bytes, `?sectionId=` | `{ id, width, height, contentType }`. One photo per request, up to 8 MiB (EmDash's route body cap). Errors: 400, 404, 503. |
+| `photos/alt` | Editor | `{ id, alt }` | `{ updated }`. Alt text is trimmed and capped at 300 characters. |
+| `photos/move` | Editor | `{ id, direction }` | `{ moved }` |
+| `photos/delete` | Editor | `{ id }` | `{ deleted }` |
+| `featured/list` | Admin | — | `{ attendees: [{ did, name, shown, blurb }], blurbMax }`: confirmed registrants, shown cards first. |
+| `featured/set` | Admin | `{ did, shown?, blurb? }` | `{ card }`. Only confirmed registrants qualify, and blurbs are at most 140 characters. |
+| `featured/move` | Admin | `{ did, direction }` | `{ moved }` |
+| `attendees` | **public** | — | `{ attendees: [{ did, handle, displayName, avatar, blurb }] }`: who's coming. |
 
 ## Registration forms
 
@@ -186,11 +213,63 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 
 It's escaped first and wrapped in a plain layout. The markdown source is also sent as the text part.
 
+## Sections and private photos
+
+Spec §6 names two leak risks, and the design is built around them.
+
+**Invited content never becomes EmDash content.** Any signed-in Subscriber has `content:read`, so EmDash's content API would hand invited copy to every visitor who signs in. The plugin therefore stores only **invited** and **hidden** sections, and serves them only through its own tier-checked routes:
+- invited: anyone with an invite or a late pass;
+- hidden: Editors and Admins only.
+
+Public sections and updates are ordinary EmDash content on the site, and `sections/save` refuses `visibility: "public"`.
+
+**Photos never enter the media library**, which serves files by URL. They live in the private bucket under the photo id and are served only by `photos/file`:
+- 404 unless the parent section is visible to the viewer;
+- an uncaptioned photo is visible to Editors only.
+
+Uploads are checked server-side:
+- the format comes from the file's signature (JPEG, PNG or WebP), never a client header;
+- metadata (EXIF/GPS, XMP, IPTC, comments, text chunks, trailing data) is stripped to an allowlist of structural parts before storage;
+- the dimensions are read from the stripped bytes;
+- animated images (APNG, animated WebP) are refused.
+
+The stripping and sizing are buildtreat's `strip-metadata.ts` and `image-size.ts`, unchanged.
+
+**Showing photos on the site: a site-side proxy.** `photos/file` is a private route. EmDash rejects any browser request to a private route without `X-EmDash-Request: 1`, so a bare `<img src>` pointing at it fails (verified: 403 `CSRF_REJECTED`). EmDash also forces `cache-control: private, no-store` on private responses.
+
+So the site serves photos from **its own endpoint** (buildersretre.at: `/media/site/[id]`) that calls the plugin route on the server, as the signed-in visitor:
+- it uses `locals.emdash.handlePluginApiRoute`, which runs in-process and needs no CSRF header;
+- the plugin still does the tier check, so the endpoint passes through the plugin's 404s and 503s;
+- the endpoint sets its own `cache-control: private, max-age=…`.
+
+Pages then use a plain `<img src="/media/site/{id}">`, with lazy loading and browser caching. The plugin needs no public photo route and no signed URLs.
+
+**Updates** are sections with `kind: "update"` and a `publishedAt` date (`YYYY-MM-DD`). They're listed newest first and kept out of the page order. They don't take photos. Saving an existing entry without `kind` keeps its kind and date.
+
+## Who's coming
+
+Admins curate it:
+- `featured/set` shows or hides a confirmed registrant's card and edits its blurb (at most 140 characters);
+- `featured/move` orders the shown cards.
+
+The public `attendees` route lists cards that are shown **and** whose registration is still confirmed. A guest who declines later disappears without the curation changing.
+
+Each card carries only two things:
+- the person's **appview** profile (handle, display name, https avatar), fetched with `app.bsky.actor.getProfiles`;
+- the blurb.
+
+It never includes anything from the registration. Anyone without an appview-verified handle gets no card.
+
+`attendees` is the plugin's only public route. Who's coming is public at every tier, and EmDash gives public routes no `ctx.user` (verified), so a public route can't tier-check anyway. Only the appview profiles are cached, in plugin KV for 5 minutes. A person the appview can't verify is remembered for 1 minute, so anonymous traffic can't make every request call the appview. Who is shown and still confirmed is read from storage on every request, so a decline or a curation change shows at once. The response carries `cache-control: public, max-age=60`, so a browser or edge cache may keep the previous list for up to a minute. The list is capped at 200 cards.
+
 ## Importing from buildtreat
 
-`import` takes `{ formId, allowlist, latePasses, registrations }`, built from rows of buildtreat's D1 tables:
+`import` takes `{ formId, allowlist, latePasses, registrations, sections?, photos?, featured? }`, built from rows of buildtreat's D1 tables:
 - `allowlist` and `latePasses` from the `allowlist` and `late_passes` tables (handle, did, granted_at);
-- `registrations` from `registrations` (migrations 0006 + 0008).
+- `registrations` from `registrations` (migrations 0006 + 0008);
+- `sections` from `site_sections` (migrations 0010 + 0011): `{ id, title, body, visibility, position, updated_at, updated_by, kind?, published_at? }`;
+- `photos` from `site_photos`: `{ id, section_id, alt, width, height, content_type, position, created_at }`;
+- `featured` from `site_featured`: `{ did, blurb, shown: 0 | 1, position, updated_at }`.
 
 Registration columns map 1:1 to answer names, so the target form should use these names:
 
@@ -199,6 +278,14 @@ Registration columns map 1:1 to answer names, so the target form should use thes
 Other mapping rules:
 - `waiver_version` and `coc_version` become the `waiver` and `coc` agreements.
 - An unknown status is imported as `declined`.
+- **Public sections are skipped** (with a note), and so are their photos. They become EmDash content on the site.
+- Invited and hidden sections get the id `bt-<id>`. Photos keep their id, which is also their R2 object key.
+- Sections and photos deleted in the editor stay deleted: their ids are remembered (plugin KV, one `import:deleted:<id>` key each, written before the delete), and a re-run of the import skips them with a note.
+- Photo alt text is trimmed and capped at 300 characters, with a note when it's cut.
+
+**Photo bytes** don't travel through the import. Either:
+- bind the new site's `photosBinding` to the **same** R2 bucket buildtreat's `SITE_MEDIA` uses, so nothing moves; or
+- copy the objects for the imported photo ids from the old bucket to the new one, keeping the keys. Use `rclone copy` with an R2 remote, or `wrangler r2 object get` / `put` per key.
 - Import only inserts. A row that already exists is kept as it is, so running the import again can't roll back a registration a guest has edited since, or unpin a handle invite that matched on sign-in. The counts are rows written; `kept` is how many already existed.
 
 ## Development
@@ -209,7 +296,9 @@ pnpm test       # vitest, against an in-memory StorageCollection that mirrors Em
 pnpm typecheck
 ```
 
-Route handlers are plain functions over `RouteContext`. `createVisitorHandlers({ now })`, `createAdminHandlers({ now })` and `createBroadcastHandlers({ now, dmPds })` take a clock so tests can control it.
+Route handlers are plain functions over `RouteContext`:
+- `createVisitorHandlers({ now })`, `createAdminHandlers({ now })` and `createBroadcastHandlers({ now, dmPds })` take a clock so tests can control it;
+- `createSiteHandlers({ now, photosBinding, bucket })` also takes the photo bucket, so tests use a Map-backed one.
 
 ## License
 
