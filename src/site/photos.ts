@@ -125,8 +125,13 @@ export async function photosFor(photos: StorageCollection<Photo>, sectionIds: st
 	return out;
 }
 
+/** Trimmed and at most ALT_MAX characters, counted by code point so an emoji is never split. */
+export function capAlt(alt: string): string {
+	return Array.from(alt.trim()).slice(0, ALT_MAX).join("");
+}
+
 export async function setPhotoAlt(photos: StorageCollection<Photo>, id: string, alt: string): Promise<boolean> {
-	const res = await photos.updateIf(id, { where: {}, set: { alt: alt.trim().slice(0, ALT_MAX) } });
+	const res = await photos.updateIf(id, { where: {}, set: { alt: capAlt(alt) } });
 	return res.applied;
 }
 

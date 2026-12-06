@@ -5,7 +5,7 @@ import { isDid, normalizeHandle } from "./identity.js";
 import { inviteId } from "./invites.js";
 import { validateBlurb } from "./site/featured.js";
 import { isPhotoType } from "./site/photo-types.js";
-import { ALT_MAX } from "./site/photos.js";
+import { ALT_MAX, capAlt } from "./site/photos.js";
 import { validateSection } from "./site/sections.js";
 import type { Featured, Invite, Photo, Registration, Section } from "./storage.js";
 
@@ -222,8 +222,8 @@ function siteRows(input: BuildtreatExport, notes: string[], deleted: Set<string>
 			continue;
 		}
 		// Same rule as photos/alt: trimmed, at most ALT_MAX characters.
-		const alt = row.alt.trim().slice(0, ALT_MAX);
-		if (alt.length < row.alt.trim().length) notes.push(`photo ${row.id}: alt text cut to ${ALT_MAX} characters`);
+		const alt = capAlt(row.alt);
+		if (alt !== row.alt.trim()) notes.push(`photo ${row.id}: alt text cut to ${ALT_MAX} characters`);
 		photos.push({
 			id: row.id,
 			data: {

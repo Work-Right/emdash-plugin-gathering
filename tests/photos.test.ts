@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ALT_MAX,
 	addPhoto,
+	capAlt,
 	deletePhoto,
 	deleteSection,
 	movePhoto,
@@ -100,6 +101,13 @@ describe("addPhoto / photosFor", () => {
 });
 
 describe("alt, move, delete", () => {
+	it("caps alt text by code points, never splitting an emoji", () => {
+		const text = `${"a".repeat(ALT_MAX - 1)}😀`;
+		expect(capAlt(` ${text} `)).toBe(text);
+		const cut = capAlt(`${"a".repeat(ALT_MAX - 1)}😀😀`);
+		expect([...cut]).toHaveLength(ALT_MAX);
+		expect(cut.endsWith("😀")).toBe(true);
+	});
 	it("trims and caps alt text", async () => {
 		const s = setup();
 		const id = await addPhoto(s, s.bucket, await section(s), prepared(), "t");
