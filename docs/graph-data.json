@@ -65,6 +65,94 @@
       "created_at": "2026-12-05T23:29:18.385706-08:00",
       "updated_at": "2026-12-05T23:29:18.385706-08:00",
       "metadata_json": "{\"branch\":\"sesh/gathering-waitlist\",\"confidence\":90}"
+    },
+    {
+      "id": 7,
+      "change_id": "6e4ae1d3-6feb-4c60-98ac-5951723a7ca3",
+      "node_type": "goal",
+      "title": "Make the gathering package loadable from npm (dist build, unscoped name) and fix comail references",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:39:07.207581-08:00",
+      "updated_at": "2026-12-06T15:39:07.207581-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"confidence\":90,\"prompt\":\"From the emdash-plugin-comail session, not Bryan's own words. Bryan asked to do these two follow-ups in this repo:\\n\\n1. **Rename references to comail.** The comail plugin is published on npm as the unscoped `emdash-plugin-comail` (0.1.0 is live). The `@work-right` npm scope doesn't exist: npm created the org as `work--right`, and Bryan chose unscoped names. README.md lines 22 and 41 still say `@work-right/emdash-plugin-comail`; update them. Grep for any other occurrences, excluding docs/ graph exports.\\n\\n2. **Fix the packaging so the package loads once installed.** `package.json` has `\\\"exports\\\": { \\\".\\\": \\\"./src/index.ts\\\", \\\"./admin\\\": \\\"./src/admin/index.tsx\\\" }` and `files: [\\\"src\\\"]`. Node refuses to strip types under node_modules, and relative `.js` import specifiers only exist after a build, so `astro.config.mjs` (and EmDash's virtual module, which does `import { createPlugin } from \\\"<entrypoint>\\\"`) will fail. Also, this package's own name `@work-right/emdash-plugin-gathering` can't be published under that scope. Use `emdash-plugin-gathering` unless it's taken on npm (check `npm view`), and update the descriptor `entrypoint` and any admin entry specifier to match.\\n\\nCopy what comail did. [...tsconfig.build.json, package.json exports/files/keywords/engines/sideEffects/prepack, scripts/smoke-pack.mjs + pnpm smoke in CI, VERSION test, release.yml trusted publishing pinned pnpm/action-setup SHA, README Releasing, CHANGELOG, CLAUDE.md packaging notes]\\n\\nGathering differs from comail in one important way: the `./admin` entry is React `.tsx`. Find out how EmDash loads a native plugin's admin entry ... Then decide whether it must be compiled (jsx: react-jsx) or whether Vite bundles it from source. Verify the answer; don't assume it. The smoke test must cover whatever the server-side entry imports.\\n\\nFollow this repo's CLAUDE.md ... Open a PR; don't merge, and don't publish to npm.\"}"
+    },
+    {
+      "id": 8,
+      "change_id": "2dbf6c19-15bb-4b55-ae91-c31cb282dcc7",
+      "node_type": "option",
+      "title": "Ship ./admin as .tsx source and let Vite bundle it",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:02.224569-08:00",
+      "updated_at": "2026-12-06T15:43:02.224569-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"confidence\":60}"
+    },
+    {
+      "id": 9,
+      "change_id": "64ae56b1-4637-46a0-80e2-f7e329dc911c",
+      "node_type": "option",
+      "title": "Compile ./admin with tsc (jsx: react-jsx) into dist alongside the server entry",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:02.240311-08:00",
+      "updated_at": "2026-12-06T15:43:02.240311-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"confidence\":90}"
+    },
+    {
+      "id": 10,
+      "change_id": "254c0989-fe1c-49e4-825c-fd9a10d84586",
+      "node_type": "decision",
+      "title": "Compile both entries to dist; admin with react-jsx",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:02.266260-08:00",
+      "updated_at": "2026-12-06T15:43:02.266260-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"confidence\":90}"
+    },
+    {
+      "id": 11,
+      "change_id": "0dbc8020-2976-4ad5-924a-a413467a1d8b",
+      "node_type": "observation",
+      "title": "Smoke probe inside the repo resolved the package name via Node self-reference to the repo's own dist, not the tarball; fixed with a scratch package.json and a resolved-path check",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:02.292507-08:00",
+      "updated_at": "2026-12-06T15:43:02.292507-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"confidence\":95}"
+    },
+    {
+      "id": 12,
+      "change_id": "c6c52072-f77e-4856-b76c-8bc36359f0e3",
+      "node_type": "action",
+      "title": "Compiled dist packaging, smoke test, release workflow, unscoped name",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:39.440271-08:00",
+      "updated_at": "2026-12-06T15:43:39.440271-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"407d976\",\"confidence\":90}"
+    },
+    {
+      "id": 13,
+      "change_id": "251a096e-1272-4f73-a797-83ec3e155423",
+      "node_type": "action",
+      "title": "Docs: README install/Releasing, CLAUDE.md packaging, CHANGELOG",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:43:39.470632-08:00",
+      "updated_at": "2026-12-06T15:43:39.470632-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"7477c9f\",\"confidence\":90}"
+    },
+    {
+      "id": 14,
+      "change_id": "f9d503c6-5c9a-4643-8f2f-a0783b4401af",
+      "node_type": "outcome",
+      "title": "Code review: fixed prerelease dist-tag and smoke scratch location; skipped pnpm-vs-npm pack nit; comail-not-published finding was wrong (0.1.0 is live)",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:47:03.542150-08:00",
+      "updated_at": "2026-12-06T15:47:03.542150-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"a37da1e\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -133,6 +221,94 @@
       "weight": 1.0,
       "rationale": "result",
       "created_at": "2026-12-05T23:29:18.392492-08:00"
+    },
+    {
+      "id": 7,
+      "from_node_id": 7,
+      "to_node_id": 8,
+      "from_change_id": "6e4ae1d3-6feb-4c60-98ac-5951723a7ca3",
+      "to_change_id": "2dbf6c19-15bb-4b55-ae91-c31cb282dcc7",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-06T15:43:02.247128-08:00"
+    },
+    {
+      "id": 8,
+      "from_node_id": 7,
+      "to_node_id": 9,
+      "from_change_id": "6e4ae1d3-6feb-4c60-98ac-5951723a7ca3",
+      "to_change_id": "64ae56b1-4637-46a0-80e2-f7e329dc911c",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-06T15:43:02.252390-08:00"
+    },
+    {
+      "id": 9,
+      "from_node_id": 9,
+      "to_node_id": 10,
+      "from_change_id": "64ae56b1-4637-46a0-80e2-f7e329dc911c",
+      "to_change_id": "254c0989-fe1c-49e4-825c-fd9a10d84586",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Vite would bundle source in a Cloudflare/Vite site (old e2e site did), but compiling removes reliance on the site's JSX config and .js->.tsx resolution; compiled admin also imports in plain Node, so smoke can cover it",
+      "created_at": "2026-12-06T15:43:02.273237-08:00"
+    },
+    {
+      "id": 10,
+      "from_node_id": 8,
+      "to_node_id": 10,
+      "from_change_id": "2dbf6c19-15bb-4b55-ae91-c31cb282dcc7",
+      "to_change_id": "254c0989-fe1c-49e4-825c-fd9a10d84586",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected: depends on consumer build config",
+      "created_at": "2026-12-06T15:43:02.278228-08:00"
+    },
+    {
+      "id": 11,
+      "from_node_id": 7,
+      "to_node_id": 11,
+      "from_change_id": "6e4ae1d3-6feb-4c60-98ac-5951723a7ca3",
+      "to_change_id": "0dbc8020-2976-4ad5-924a-a413467a1d8b",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "found while verifying smoke",
+      "created_at": "2026-12-06T15:43:02.299417-08:00"
+    },
+    {
+      "id": 12,
+      "from_node_id": 10,
+      "to_node_id": 12,
+      "from_change_id": "254c0989-fe1c-49e4-825c-fd9a10d84586",
+      "to_change_id": "c6c52072-f77e-4856-b76c-8bc36359f0e3",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implements decision",
+      "created_at": "2026-12-06T15:43:39.448148-08:00"
+    },
+    {
+      "id": 13,
+      "from_node_id": 7,
+      "to_node_id": 13,
+      "from_change_id": "6e4ae1d3-6feb-4c60-98ac-5951723a7ca3",
+      "to_change_id": "251a096e-1272-4f73-a797-83ec3e155423",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "docs for goal",
+      "created_at": "2026-12-06T15:43:39.478581-08:00"
+    },
+    {
+      "id": 14,
+      "from_node_id": 12,
+      "to_node_id": 14,
+      "from_change_id": "c6c52072-f77e-4856-b76c-8bc36359f0e3",
+      "to_change_id": "f9d503c6-5c9a-4643-8f2f-a0783b4401af",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "review of implementation",
+      "created_at": "2026-12-06T15:47:03.549045-08:00"
     }
   ]
 }

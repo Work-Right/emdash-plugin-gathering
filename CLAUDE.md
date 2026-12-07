@@ -132,7 +132,8 @@ already set. `cf` caches account details in `.cloudflare/` (gitignored).
 
 ## What this project is
 
-`@work-right/emdash-plugin-gathering` is a **native** plugin for
+`emdash-plugin-gathering` (npm, unscoped; owned by the `work--right` npm
+org, since the `@work-right` scope isn't available) is a **native** plugin for
 [EmDash CMS](https://github.com/emdash-cms/emdash) for invite-only
 gatherings. Guests sign in with their atproto account. Organizers manage an
 invite list, build the registration form, and export registrations; message
@@ -190,13 +191,17 @@ lives in buildtreat:
 
 - The plugin has no site of its own. Check behavior end to end by installing
   it into a scratch EmDash site:
-  - `pnpm create emdash@latest site --template starter --platform cloudflare`, then
-    `pnpm add file:/Users/bryan.guffey/Code/emdash-plugin-gathering`;
+  - `pnpm create emdash@latest site --template starter --platform cloudflare`;
+  - `pnpm pack` here (`prepack` builds `dist/`), then in the site
+    `pnpm add file:/path/to/emdash-plugin-gathering-<version>.tgz`. A
+    tarball installs exactly what npm would publish; a directory `file:`
+    install skips `prepack` and copies whatever stale `dist/` is lying
+    around;
   - sign in as admin with `/_emdash/api/auth/dev-bypass`;
   - call routes under `/_emdash/api/plugins/gathering/` with the
     `X-EmDash-Request: 1` header.
-- A `file:` install is a **copy**, not a link: re-run `pnpm add` after every
-  change.
+- A `file:` install is a **copy**, not a link: re-pack and re-run
+  `pnpm add` after every change.
 - The EmDash source is the API reference: `github.com/emdash-cms/emdash`,
   especially:
   - `packages/core/src/plugins/types.ts`
@@ -208,8 +213,37 @@ lives in buildtreat:
 ```
 pnpm test        # vitest
 pnpm typecheck   # tsc --noEmit
-# No deploy: published as an npm package / EmDash registry plugin later.
+pnpm build       # tsc -p tsconfig.build.json → dist/
+pnpm smoke       # pack + load both entries from the tarball in plain Node
+# No deploy: a vX.Y.Z tag publishes to npm (release.yml). See README "Releasing".
 ```
+
+### Packaging
+
+- npm gets compiled `dist/` (plus `src/` for source maps), never raw `.ts`:
+  Node refuses to strip types under `node_modules`, and the `./x.js`
+  specifiers only exist after the build. `pnpm smoke` guards this.
+- The admin entry (`./admin`) is compiled too (`jsx: "react-jsx"`). EmDash
+  imports it from a virtual module Vite bundles for the browser
+  (`virtual-modules.ts` `generateAdminRegistryModule`), so Vite could
+  bundle it from `.tsx` source, but then the site's own JSX and
+  `.js`→`.tsx` resolution would decide whether it works. Keep every
+  `src/admin` import browser-safe and every server-entry import free of
+  React.
+- `PACKAGE_NAME` and `VERSION` in `src/index.ts` must equal `package.json`'s
+  `name` and `version`; a test enforces both. The descriptor's
+  `entrypoint` and `adminEntry` are built from `PACKAGE_NAME`.
+- The smoke probe lives in a scratch dir under `node_modules/` (gitignored,
+  so a killed run leaves nothing to commit) with its own `package.json`.
+  Without that `package.json`, Node's package self-reference resolves the
+  name to the repo's own `dist/`, and the test passes without touching the
+  tarball.
+- `release.yml` has two jobs. `verify` installs, tests, smokes and packs
+  with read-only permissions; `publish` is the only job with
+  `id-token: write`, installs no dependencies (so no lifecycle script ever
+  sees the publishing token), and runs `npm publish ./package/<tgz>`. Keep
+  the `./`: without it npm reads `package/x.tgz` as a GitHub `owner/repo`.
+  A version with a `-` (a prerelease) goes out under the `next` dist-tag.
 
 ### Hot zones
 

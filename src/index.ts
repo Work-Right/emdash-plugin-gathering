@@ -14,6 +14,8 @@ import { STORAGE } from "./storage.js";
 
 export const PLUGIN_ID = "gathering";
 export const VERSION = "0.5.0";
+/** The npm package name; EmDash imports `createPlugin` and the admin entry by it. Must match package.json. */
+export const PACKAGE_NAME = "emdash-plugin-gathering";
 
 /**
  * - `network:request`: the appview (verified handles) and the DM sender's PDS.
@@ -63,14 +65,14 @@ export function gatheringPlugin(options: GatheringPluginOptions = {}): PluginDes
 	return {
 		id: PLUGIN_ID,
 		version: VERSION,
-		entrypoint: "@work-right/emdash-plugin-gathering",
+		entrypoint: PACKAGE_NAME,
 		format: "native",
 		options,
 		capabilities: [...CAPABILITIES],
 		allowedHosts,
 		storage: STORAGE,
 		settingsSchema: SETTINGS_SCHEMA,
-		adminEntry: "@work-right/emdash-plugin-gathering/admin",
+		adminEntry: `${PACKAGE_NAME}/admin`,
 		adminPages: ADMIN_PAGES,
 		adminWidgets: ADMIN_WIDGETS,
 	};

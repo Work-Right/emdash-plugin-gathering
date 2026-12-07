@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import createPlugin, { gatheringPlugin, PLUGIN_ID } from "../src/index.js";
+import pkg from "../package.json" with { type: "json" };
+import createPlugin, { gatheringPlugin, PACKAGE_NAME, PLUGIN_ID, VERSION } from "../src/index.js";
 
 describe("plugin wiring", () => {
 	it("describes the plugin for astro.config", () => {
 		expect(gatheringPlugin()).toMatchObject({
 			id: PLUGIN_ID,
-			entrypoint: "@work-right/emdash-plugin-gathering",
+			entrypoint: "emdash-plugin-gathering",
 			capabilities: ["network:request", "email:send"],
 			allowedHosts: ["public.api.bsky.app", "bsky.social"],
 			settingsSchema: {
@@ -14,6 +15,16 @@ describe("plugin wiring", () => {
 				dmAppPassword: expect.objectContaining({ type: "secret" }),
 			},
 		});
+	});
+
+	it("reports the published package's name and version", () => {
+		expect(PACKAGE_NAME).toBe(pkg.name);
+		expect(VERSION).toBe(pkg.version);
+		const descriptor = gatheringPlugin();
+		expect(descriptor.entrypoint).toBe(pkg.name);
+		expect(descriptor.version).toBe(pkg.version);
+		expect(descriptor.adminEntry).toBe(`${pkg.name}/admin`);
+		expect(Object.keys(pkg.exports)).toEqual([".", "./admin", "./package.json"]);
 	});
 
 	it("allows the configured DM PDS host, and rejects a bad one", () => {
@@ -43,7 +54,7 @@ describe("plugin wiring", () => {
 		];
 		const widgets = [{ id: "registrations", title: "Registrations", size: "third" }];
 		expect(gatheringPlugin()).toMatchObject({
-			adminEntry: "@work-right/emdash-plugin-gathering/admin",
+			adminEntry: "emdash-plugin-gathering/admin",
 			adminPages: pages,
 			adminWidgets: widgets,
 		});

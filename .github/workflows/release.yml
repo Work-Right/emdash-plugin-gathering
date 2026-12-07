@@ -1,0 +1,119 @@
+name: Release
+
+# Publishes to npm when a vX.Y.Z tag is pushed. Uses npm trusted publishing
+# (OIDC), so there is no NPM_TOKEN secret: configure the trusted publisher
+# once on npmjs.com (package → Settings → Trusted publishing → GitHub
+# Actions, repo Work-Right/emdash-plugin-gathering, workflow release.yml).
+# The very first version has to be published by hand; see README "Releasing".
+#
+# Two jobs, so the OIDC token that can publish this package is never
+# available while dependency install scripts run: `verify` installs, checks
+# and packs with read-only permissions; `publish` gets `id-token: write`,
+# installs no dependencies, and publishes the exact tarball `verify` checked.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      dist-tag: ${{ steps.pack.outputs.dist-tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Only publish reviewed code: the tagged commit must already be on main.
+      - name: Tagged commit is on main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main; merge the PR before tagging"
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Tag matches package.json version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::tag $TAG does not match package.json $version"
+            exit 1
+          fi
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm smoke
+
+      # prepack rebuilds dist/. A prerelease (0.6.0-rc.1) goes out under
+      # "next", so it never becomes what a plain
+      # `pnpm add emdash-plugin-gathering` installs.
+      - name: Pack
+        id: pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          pnpm pack --pack-destination "$RUNNER_TEMP/package" --json > "$RUNNER_TEMP/pack.json"
+          tarball="$(node -p 'require("node:path").basename(require(process.argv[1]).filename)' "$RUNNER_TEMP/pack.json")"
+          version="$(node -p 'require("./package.json").version')"
+          case "$version" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "dist-tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing + provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm >= 11.5.1.
+      - run: npm install -g npm@^11.5.1 --ignore-scripts
+
+      # Publishing a tarball runs no lifecycle scripts. Provenance is
+      # automatic with trusted publishing.
+      - name: Publish
+        env:
+          TARBALL: ./package/${{ needs.verify.outputs.tarball }}
+          DIST_TAG: ${{ needs.verify.outputs.dist-tag }}
+        run: npm publish "$TARBALL" --access public --tag "$DIST_TAG"

@@ -1,7 +1,7 @@
 name: CI
 
-# Type check and tests on every PR and on main. Nothing deploys from here:
-# the plugin ships as a package.
+# Type check, tests and a package smoke test on every PR and on main.
+# Publishing is release.yml's job.
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # Version comes from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       - uses: actions/setup-node@v7
         with:
@@ -37,3 +37,9 @@ jobs:
 
       - name: Tests (vitest)
         run: pnpm test
+
+      # Packs the tarball npm would publish and loads both entries by name in
+      # plain Node: the server entry EmDash's virtual module imports
+      # createPlugin from, and the admin entry its admin registry imports.
+      - name: Package smoke test
+        run: pnpm smoke

@@ -1,21 +1,59 @@
 {
-	"name": "@work-right/emdash-plugin-gathering",
+	"name": "emdash-plugin-gathering",
 	"version": "0.5.0",
 	"description": "Invite-only gatherings for EmDash: atproto-keyed invites, a registration form builder, broadcasts, invite-only content, and admin pages",
+	"keywords": [
+		"emdash",
+		"emdash-plugin",
+		"atproto",
+		"bluesky",
+		"events",
+		"invitations",
+		"registration",
+		"rsvp"
+	],
+	"homepage": "https://github.com/Work-Right/emdash-plugin-gathering#readme",
+	"bugs": "https://github.com/Work-Right/emdash-plugin-gathering/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Work-Right/emdash-plugin-gathering.git"
+	},
+	"author": "Work-Right",
+	"license": "MIT",
 	"type": "module",
-	"main": "src/index.ts",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
-		".": "./src/index.ts",
-		"./admin": "./src/admin/index.tsx"
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./admin": {
+			"types": "./dist/admin/index.d.ts",
+			"import": "./dist/admin/index.js",
+			"default": "./dist/admin/index.js"
+		},
+		"./package.json": "./package.json"
 	},
 	"files": [
+		"dist",
 		"src"
 	],
-	"license": "MIT",
+	"engines": {
+		"node": ">=22.16"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"packageManager": "pnpm@12.16.1",
 	"scripts": {
+		"build": "rm -rf dist && tsc -p tsconfig.build.json",
 		"test": "vitest run",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"smoke": "node scripts/smoke-pack.mjs",
+		"prepack": "pnpm build"
 	},
 	"peerDependencies": {
 		"astro": ">=7.0.0",

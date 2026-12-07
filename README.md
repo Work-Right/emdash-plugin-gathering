@@ -15,11 +15,17 @@ Status: **0.5.**
 
 ## Install
 
+```sh
+pnpm add emdash-plugin-gathering
+```
+
+The plugin's peers are the ones an EmDash site already has (`emdash`, `astro`, `react`, `@cloudflare/kumo`, `@phosphor-icons/react`). Node 22.16 or newer.
+
 ```js
 // astro.config.mjs
-import { gatheringPlugin } from "@work-right/emdash-plugin-gathering";
+import { gatheringPlugin } from "emdash-plugin-gathering";
 import { atproto } from "@emdash-cms/auth-atproto";
-import { comailEmail } from "@work-right/emdash-plugin-comail";
+import { comailEmail } from "emdash-plugin-comail";
 
 export default defineConfig({
 	integrations: [
@@ -38,7 +44,7 @@ Capabilities:
 - `network:request`, for two hosts:
   - `public.api.bsky.app`, to look up the handle the appview has verified for a DID;
   - the DM sender's PDS (`dmPds`, default `https://bsky.social`), for Bluesky DMs.
-- `email:send`, for email broadcasts through `ctx.email`. The plugin doesn't care which transport sends the mail; it uses whichever email provider the site has active. [`@work-right/emdash-plugin-comail`](https://github.com/Work-Right/emdash-plugin-comail) is one option.
+- `email:send`, for email broadcasts through `ctx.email`. The plugin doesn't care which transport sends the mail; it uses whichever email provider the site has active. [`emdash-plugin-comail`](https://github.com/Work-Right/emdash-plugin-comail) is one option.
 
 Private photos need an R2 bucket bound to the site. Plugin options must be serializable, so the plugin takes the binding's **name** (`photosBinding`, default `SITE_MEDIA`) and looks the bucket up per request through `cloudflare:workers`:
 
@@ -352,13 +358,28 @@ Other mapping rules:
 pnpm install
 pnpm test       # vitest, against an in-memory StorageCollection that mirrors EmDash's documented semantics
 pnpm typecheck
+pnpm build      # tsc -p tsconfig.build.json → dist/ (JS, .d.ts, source maps)
+pnpm smoke      # pack the tarball, install it in a scratch node_modules, load both entries by name in plain Node
 ```
+
+npm gets the compiled `dist/`, not the `.ts` sources: Node won't strip types under `node_modules`, and the `./x.js` import specifiers only exist after the build. Both entries are compiled, the admin one with `jsx: "react-jsx"`, so a site needs no JSX or TypeScript setup for this package.
 
 Route handlers are plain functions over `RouteContext`:
 - `createVisitorHandlers({ now })`, `createAdminHandlers({ now })` and `createBroadcastHandlers({ now, dmPds })` take a clock so tests can control it;
 - `createSiteHandlers({ now, photosBinding, bucket })` also takes the photo bucket, so tests use a Map-backed one.
 
-Admin pages live in `src/admin/` (`adminEntry` is `@work-right/emdash-plugin-gathering/admin`). Their tests in `tests/admin/` run under jsdom with `@testing-library/react`. Like plugin-forms' tests, they use a DOM stand-in for kumo (`tests/admin/setup.tsx`) and a stubbed EmDash API (`tests/admin/harness.ts`).
+Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin`). Their tests in `tests/admin/` run under jsdom with `@testing-library/react`. Like plugin-forms' tests, they use a DOM stand-in for kumo (`tests/admin/setup.tsx`) and a stubbed EmDash API (`tests/admin/harness.ts`).
+
+## Releasing
+
+1. Bump `version` in `package.json` and `VERSION` in `src/index.ts` (a test fails if they differ), and move the `CHANGELOG.md` entries under the new version.
+2. Merge to `main`, then tag the merge commit: `git tag v0.5.1 && git push origin v0.5.1`.
+3. `.github/workflows/release.yml` checks that the tagged commit is on `main` and that the tag matches `package.json`, runs the type check, the tests and the smoke test, and packs the tarball. A second job, the only one that can mint the npm publishing token, publishes that exact tarball with provenance, without installing any dependencies. A prerelease version (`0.6.0-rc.1`) goes out under the `next` dist-tag instead of `latest`.
+
+Publishing uses npm trusted publishing, so no npm token is stored in GitHub. One-time setup:
+- publish the first version by hand (`npm login`, then `npm publish` from `main`; `prepack` builds `dist/`), because trusted publishing is configured on an existing package. Don't push a tag for that hand-published version: the workflow would fail trying to publish it again;
+- give the `work--right` npm org's developers team write access, so the package isn't tied to one account: `npm access grant read-write work--right:developers emdash-plugin-gathering`;
+- on npmjs.com, open the package's **Settings → Trusted publishing**, and add GitHub Actions with repository `Work-Right/emdash-plugin-gathering` and workflow `release.yml`.
 
 ## License
 
