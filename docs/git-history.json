@@ -1,5 +1,13 @@
 [
   {
+    "hash": "1c46822c0e9ece56298ff190023da8ebca6a9e39",
+    "short_hash": "1c46822",
+    "author": "Bryan Guffey",
+    "date": "2026-12-06T15:49:57-08:00",
+    "message": "fix: keep the npm publishing token away from install scripts\n\nPR-Agent: id-token: write covered the whole release job, including\npnpm install, so a dependency's lifecycle script could mint the OIDC\ntoken and publish this package. Split release.yml in two:\n\n- verify (contents: read): main/tag checks, install, typecheck, test,\n  smoke, pnpm pack, upload the tarball\n- publish (id-token: write): download that tarball and npm publish it;\n  no dependency install, and publishing a tarball runs no scripts\n\nThis also makes the published tarball the one CI checked. The path is\n./package/<tgz>: npm reads package/<tgz> as a GitHub owner/repo (found\nwith a local --dry-run).\n\nRefs #13\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
     "hash": "a37da1ea27bdc4468d0322c3c7d574fbc04e637a",
     "short_hash": "a37da1e",
     "author": "Bryan Guffey",

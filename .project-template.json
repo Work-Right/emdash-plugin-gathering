@@ -1,0 +1,7 @@
+{
+  "tracker": "jira",
+  "jira": {
+    "site": "makeworkbetter.atlassian.net",
+    "key": "EPG"
+  }
+}
