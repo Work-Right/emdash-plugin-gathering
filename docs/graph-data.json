@@ -153,6 +153,17 @@
       "created_at": "2026-12-06T15:47:03.542150-08:00",
       "updated_at": "2026-12-06T15:47:03.542150-08:00",
       "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"a37da1e\",\"confidence\":90}"
+    },
+    {
+      "id": 15,
+      "change_id": "08e3c76f-19cd-487d-b487-84a30c91ad69",
+      "node_type": "outcome",
+      "title": "Release split into verify/publish jobs; OIDC token only in a job with no dependency install",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-06T15:50:03.288972-08:00",
+      "updated_at": "2026-12-06T15:50:03.288972-08:00",
+      "metadata_json": "{\"branch\":\"sesh/gathering-npm-packaging-fix\",\"commit\":\"1c46822\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -309,6 +320,17 @@
       "weight": 1.0,
       "rationale": "review of implementation",
       "created_at": "2026-12-06T15:47:03.549045-08:00"
+    },
+    {
+      "id": 15,
+      "from_node_id": 12,
+      "to_node_id": 15,
+      "from_change_id": "c6c52072-f77e-4856-b76c-8bc36359f0e3",
+      "to_change_id": "08e3c76f-19cd-487d-b487-84a30c91ad69",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "PR-Agent finding",
+      "created_at": "2026-12-06T15:50:03.295828-08:00"
     }
   ]
 }

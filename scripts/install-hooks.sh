@@ -69,10 +69,13 @@ cat > "$HOOKS_DIR/pre-commit" << 'HOOK'
 # Rules:
 #   1. Block commits directly to main (use a feature branch + PR)
 #   2. Run language-specific format check on staged files
-#   3. Always: export chainlink issues + sync deciduous graph into the commit
-#   4. Always: upload both .db files to S3-compatible storage (if configured)
+#   3. Always: export chainlink issues (chainlink projects only) + sync
+#      deciduous graph into the commit
+#   4. Always: upload the .db files to S3-compatible storage (if configured):
+#      deciduous always, chainlink's issues.db only when the tracker is chainlink
 #
-# Bypass (emergency only): git commit --no-verify
+# Bypass (emergency only, by hand): git commit --no-verify. Claude Code
+# sessions are denied it (permissions.deny in .claude/settings.json).
 
 set -e
 
@@ -96,6 +99,20 @@ _load_env() {
 }
 if [ -f "$REPO_ROOT/.env" ]; then
     _load_env "$REPO_ROOT/.env"
+fi
+
+# Which issue tracker this project uses: "tracker" in .project-template.json,
+# or chainlink when that file is missing (projects from before the setting).
+# A file python3 can't read gives "unknown", which skips the chainlink steps.
+_tracker() {
+    local cfg="$1/.project-template.json"
+    [ -f "$cfg" ] || { echo chainlink; return; }
+    python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("tracker") or "chainlink")' "$cfg" 2>/dev/null \
+        || echo unknown
+}
+TRACKER="$(_tracker "$REPO_ROOT")"
+if [ "$TRACKER" = unknown ]; then
+    echo "⚠️  .project-template.json isn't readable JSON — skipping the chainlink steps"
 fi
 
 # ── 1. Block commits to main ─────────────────────────────────────────
@@ -271,8 +288,11 @@ except Exception:
 }
 
 # ── 3. Export chainlink issues ───────────────────────────────────────
-echo "📦 Pre-commit: exporting chainlink issues..."
-if (cd "$REPO_ROOT" && chainlink export --format json -o .chainlink/issues-export.json 2>/dev/null); then
+if [ "$TRACKER" != chainlink ]; then
+    : # Jira (or unknown) tracker: no chainlink export. Jira is the record.
+elif ! echo "📦 Pre-commit: exporting chainlink issues..."; then
+    :
+elif (cd "$REPO_ROOT" && chainlink export --format json -o .chainlink/issues-export.json 2>/dev/null); then
     # The export is a regenerated artifact and .gitignore lists it. It is
     # deliberately NOT committed (ADR 0005): the authoritative issue records
     # are .chainlink/issues.db, which step 5 below backs up to R2 on every
@@ -529,7 +549,9 @@ elif [ -n "$BACKUP_S3_BUCKET" ] && [ -n "$BACKUP_S3_ACCESS_KEY_ID" ] && [ -n "$B
         return $rc
     }
 
-    if _backup_db .chainlink/issues.db; then
+    # Jira projects stop backing up issues.db: Jira is the record, and the
+    # file left on disk after the move must not trip the shrink guard.
+    if [ "$TRACKER" = chainlink ] && _backup_db .chainlink/issues.db; then
         _upload_db .chainlink/issues.db issues issues || BACKUP_OK=false
     fi
 
@@ -561,7 +583,8 @@ cat > "$HOOKS_DIR/pre-push" << 'HOOK'
 #   1. Block pushes to main (PRs only — GitHub enforces this too, but belt+suspenders)
 #   2. Run full lint + tests for changed files in commits being pushed
 #
-# Bypass (emergency only): git push --no-verify
+# Bypass (emergency only, by hand): git push --no-verify. Claude Code
+# sessions are denied it (permissions.deny in .claude/settings.json).
 
 set -e
 
@@ -603,8 +626,15 @@ REMOTE_REF=$(git rev-parse --verify --quiet "$REMOTE/$CURRENT_BRANCH" || echo ""
 if [ -n "$REMOTE_REF" ]; then
     CHANGED=$(git diff --name-only "$REMOTE_REF"..HEAD || true)
 else
-    # New branch — check vs main
-    CHANGED=$(git diff --name-only main..HEAD 2>/dev/null || true)
+    # New branch: check what it adds since it left the remote's main. A
+    # local main can be far behind (a primary checkout nobody pulled), and
+    # main..HEAD would then re-check every commit already merged upstream.
+    BASE=$(git merge-base HEAD "$REMOTE/main" 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo "")
+    if [ -n "$BASE" ]; then
+        CHANGED=$(git diff --name-only "$BASE"..HEAD || true)
+    else
+        CHANGED=$(git diff --name-only main..HEAD 2>/dev/null || true)
+    fi
 fi
 
 # ── 3. Language-specific quality gates ───────────────────────────────
@@ -632,25 +662,55 @@ if [ -f "$REPO_ROOT/Cargo.toml" ]; then
     fi
 fi
 
-# Node/TS: tsc + tests
+# Node/TS: typecheck + tests
 if [ -f "$REPO_ROOT/package.json" ]; then
-    if echo "$CHANGED" | grep -qE '\.(ts|tsx|js|jsx)$'; then
-        if [ -f "$REPO_ROOT/tsconfig.json" ]; then
-            echo "🔍 Pre-push: tsc --noEmit..."
-            if ! (cd "$REPO_ROOT" && npx tsc --noEmit 2>&1); then
+    # Svelte/Vue/Astro components and the config that decides what's
+    # checked count too: a push touching only those still gets checked.
+    # Files under .claude/ are template tooling (the cloud-tools lockfile,
+    # hooks), not the app, so they don't trigger the app's checks (#123).
+    if echo "$CHANGED" | grep -v '^\.claude/' | grep -qE '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|svelte|vue|astro)$|(^|/)package\.json$|(^|/)tsconfig[^/]*\.json$'; then
+        RUNNER="npm"
+        command -v pnpm &>/dev/null && [ -f "$REPO_ROOT/pnpm-lock.yaml" ] && RUNNER="pnpm"
+        # Whether package.json defines script $1 (node reads it when it's
+        # there; otherwise a grep for the key inside "scripts").
+        _has_script() {
+            if command -v node &>/dev/null; then
+                (cd "$REPO_ROOT" && node -e 'const s = require("./package.json").scripts || {}; process.exit(Object.prototype.hasOwnProperty.call(s, process.argv[1]) ? 0 : 1)' "$1") 2>/dev/null
+            else
+                tr -d '\n' < "$REPO_ROOT/package.json" | grep -qE "\"scripts\"[[:space:]]*:[[:space:]]*\\{[^}]*\"$1\"[[:space:]]*:"
+            fi
+        }
+
+        # The project's own type check comes first: it's where generated
+        # types get made (`cf workers types`, `svelte-kit sync`) and where
+        # svelte-check / vue-tsc run, none of which a bare tsc does. A fresh
+        # worktree has no generated types, so bare tsc fails there.
+        # `check` is what `sv create` names it in SvelteKit projects; it's
+        # only used when it runs svelte-check, since elsewhere `check` can
+        # be anything (`biome check --write` would rewrite files mid-push).
+        TYPECHECK=""
+        if _has_script typecheck; then
+            TYPECHECK="$RUNNER run typecheck"
+        elif _has_script check && tr -d '\n' < "$REPO_ROOT/package.json" \
+                | grep -qE '"check"[[:space:]]*:[[:space:]]*"[^"]*svelte-check'; then
+            TYPECHECK="$RUNNER run check"
+        elif [ -f "$REPO_ROOT/tsconfig.json" ]; then
+            TYPECHECK="npx tsc --noEmit"
+        fi
+        if [ -n "$TYPECHECK" ]; then
+            echo "🔍 Pre-push: $TYPECHECK..."
+            if ! (cd "$REPO_ROOT" && $TYPECHECK 2>&1); then
                 echo ""
-                echo "❌ TypeScript errors. Fix them before pushing."
+                echo "❌ Type errors. Fix them before pushing."
                 echo ""
                 exit 1
             fi
         fi
 
-        # Run npm test if a "test" script exists
-        if grep -q '"test"' "$REPO_ROOT/package.json"; then
-            echo "🔍 Pre-push: npm test..."
-            TEST_CMD="npm test"
-            command -v pnpm &>/dev/null && [ -f "$REPO_ROOT/pnpm-lock.yaml" ] && TEST_CMD="pnpm test"
-            if ! (cd "$REPO_ROOT" && $TEST_CMD 2>&1); then
+        # Run the tests if a "test" script exists
+        if _has_script test; then
+            echo "🔍 Pre-push: $RUNNER test..."
+            if ! (cd "$REPO_ROOT" && $RUNNER test 2>&1); then
                 echo ""
                 echo "❌ Tests failed. Fix them before pushing."
                 echo ""
@@ -701,7 +761,8 @@ echo "  ✓ pre-push"
 cat > "$HOOKS_DIR/pre-merge-commit" << 'HOOK'
 #!/usr/bin/env bash
 # pre-merge-commit hook: no merge commits on main.
-# Bypass (emergency only): git merge --no-verify
+# Bypass (emergency only, by hand): git merge --no-verify. Claude Code
+# sessions are denied it (permissions.deny in .claude/settings.json).
 if [ "$(git branch --show-current)" = "main" ]; then
     echo ""
     echo "❌ Merging into main locally is not allowed."
@@ -813,4 +874,4 @@ if [ -n "$HOOKS_DEAD" ]; then
     exit 1
 fi
 echo "Done. The hooks are installed."
-echo "Bypass any hook with --no-verify (emergency only)."
+echo "Bypass any hook with --no-verify (emergency only, by hand; Claude Code is denied it)."
