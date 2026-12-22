@@ -2,7 +2,9 @@
 
 Approved by Bryan on 2026-12-22 (EPG-15). Checked against EmDash's docs and
 source as of 1.8.0. Claims marked **(spike)** are read from docs or source and
-have not been run yet.
+had not been run when this was written. The results, and the design changes they
+force, are in `2026-12-22-sandbox-spike-findings.md`, which wins where the two
+differ.
 
 ## Goal
 

@@ -219,6 +219,28 @@
       "created_at": "2026-12-22T10:25:20.508856-08:00",
       "updated_at": "2026-12-22T10:25:20.508856-08:00",
       "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"confidence\":85}"
+    },
+    {
+      "id": 21,
+      "change_id": "121b9c3f-0fc8-4e60-9dbf-b01099e5de1a",
+      "node_type": "action",
+      "title": "Wrote sandboxed design spec and upstream gap list",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-22T10:25:23.714969-08:00",
+      "updated_at": "2026-12-22T10:25:23.714969-08:00",
+      "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"commit\":\"ea4097f\",\"confidence\":90}"
+    },
+    {
+      "id": 22,
+      "change_id": "7051b5f8-618f-4fd4-a48f-334f1a2010e4",
+      "node_type": "outcome",
+      "title": "Spike: size, identity, photos, batches, form work locally; Cloudflare CPU limit unproven",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-22T10:34:49.107137-08:00",
+      "updated_at": "2026-12-22T10:34:49.107137-08:00",
+      "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"confidence\":85}"
     }
   ],
   "edges": [
@@ -452,6 +474,28 @@
       "weight": 1.0,
       "rationale": "rejected: loses the feature",
       "created_at": "2026-12-22T10:25:20.554204-08:00"
+    },
+    {
+      "id": 22,
+      "from_node_id": 20,
+      "to_node_id": 21,
+      "from_change_id": "0341d929-0fb1-48b7-8672-5adc5b240b76",
+      "to_change_id": "121b9c3f-0fc8-4e60-9dbf-b01099e5de1a",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Implementation",
+      "created_at": "2026-12-22T10:25:23.722189-08:00"
+    },
+    {
+      "id": 23,
+      "from_node_id": 21,
+      "to_node_id": 22,
+      "from_change_id": "121b9c3f-0fc8-4e60-9dbf-b01099e5de1a",
+      "to_change_id": "7051b5f8-618f-4fd4-a48f-334f1a2010e4",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "spike result",
+      "created_at": "2026-12-22T10:34:49.114499-08:00"
     }
   ]
 }

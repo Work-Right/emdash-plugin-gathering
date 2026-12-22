@@ -1,5 +1,13 @@
 [
   {
+    "hash": "ea4097f21f5f1d3f7a2cade07dd0cc81e3ca0957",
+    "short_hash": "ea4097f",
+    "author": "Bryan Guffey",
+    "date": "2026-12-22T10:25:20-08:00",
+    "message": "docs(EPG-15): design the sandboxed registry version, list upstream gaps\n\nCorrects the stated reason for being native: sandboxed plugins do get the\nsigned-in user on private routes.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
     "hash": "1c46822c0e9ece56298ff190023da8ebca6a9e39",
     "short_hash": "1c46822",
     "author": "Bryan Guffey",
