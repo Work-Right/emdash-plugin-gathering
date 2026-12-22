@@ -119,7 +119,14 @@ lease, and Retry resumes at the first unsent row.
 - A batch stops on a **call budget**, not a fixed count: it counts bridge calls
   and stops while it can still save its state, release its lease and schedule
   the next task. An email costs about three calls; a DM costs more.
-- The worklist query is bounded to one batch rather than reading every row.
+- The worklist query is bounded to one batch rather than reading every row, and
+  moves through the snapshot by `order`: each task carries the last `order` it
+  handled, and the next batch reads only rows after it. Without that, a few
+  permanently bad addresses early in the list would fill every batch, and later
+  guests would never be reached. A send reads `pending` rows only; Retry starts
+  again from the top and includes `failed` rows, so each is tried once per
+  Retry. The chain ends when no row is left after the cursor. Test: more bad
+  addresses than fit in one batch, followed by good ones.
 - A retryable failure still stops the run. It does not schedule another batch;
   the organizer presses Retry.
 - The page shows sent, failed and remaining. A run whose next task was lost
