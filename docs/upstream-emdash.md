@@ -11,7 +11,7 @@ authorizes that specific one.
 
 | # | Gap | What we do instead | Existing thread | Next step |
 |---|---|---|---|---|
-| 1 | Private plugin files: no plugin-owned byte storage outside the public media route | Base64 chunks in plugin storage, about 3 MB each | None found | Ideas Discussion, then an RFC. It adds a storage and security surface. |
+| 1 | Private plugin files: no plugin-owned byte storage outside the public media route | Base64 chunks in plugin storage, in the site's database | None found | Ideas Discussion, then an RFC. It adds a storage and security surface. |
 | 2 | Block Kit pages have no file input or media picker (`media_picker` works only in Portable Text fields) | Upload in the Media Library, then pick from a list | None found; [#5405](https://github.com/emdash-cms/emdash/discussions/5405) is related | Feature plan: allow the existing `media_picker` on plugin pages. The smallest one here. |
 | 3 | Block Kit can't show or download a private route's response | No previews; CSV download is unsolved | [#4754](https://github.com/emdash-cms/emdash/discussions/4754), open | Add our photo and CSV cases there |
 | 4 | Sandboxed routes can't return an expected error with an HTTP status | Errors returned as data with status 200. A thrown error always arrives as 400 `ROUTE_ERROR` (confirmed in the spike) | None found | Feature plan |

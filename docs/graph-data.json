@@ -241,6 +241,17 @@
       "created_at": "2026-12-22T10:34:49.107137-08:00",
       "updated_at": "2026-12-22T10:34:49.107137-08:00",
       "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"confidence\":85}"
+    },
+    {
+      "id": 23,
+      "change_id": "ac7d5f7d-1bdc-422e-8e8c-d18ff1011112",
+      "node_type": "outcome",
+      "title": "Spike on real Cloudflare: 8 MB photos 18/18, 11 emails a minute, limits confirmed on",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-22T10:57:49.524612-08:00",
+      "updated_at": "2026-12-22T10:57:49.524612-08:00",
+      "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"confidence\":95}"
     }
   ],
   "edges": [
@@ -496,6 +507,17 @@
       "weight": 1.0,
       "rationale": "spike result",
       "created_at": "2026-12-22T10:34:49.114499-08:00"
+    },
+    {
+      "id": 24,
+      "from_node_id": 21,
+      "to_node_id": 23,
+      "from_change_id": "121b9c3f-0fc8-4e60-9dbf-b01099e5de1a",
+      "to_change_id": "ac7d5f7d-1bdc-422e-8e8c-d18ff1011112",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "deployed spike result",
+      "created_at": "2026-12-22T10:57:49.559764-08:00"
     }
   ]
 }

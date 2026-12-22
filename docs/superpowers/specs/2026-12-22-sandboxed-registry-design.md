@@ -99,7 +99,7 @@ confirmation says so plainly.
 
 Limits, stated in the UI and the README:
 
-- About 3 MB per photo, measured after stripping. The spike sets the number.
+- 8 MB per photo, as in native (measured on Cloudflare in the spike).
 - Between upload and import, the original is public to anyone who has its URL.
   EmDash serves `/_emdash/api/media/file/<ulid>` without sign-in. A copy that a
   cache or a person fetched in that window can outlive the delete.
