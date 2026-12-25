@@ -163,9 +163,13 @@ lives in buildtreat:
 
 ## Architecture at a glance
 
-- **Native, not sandboxed.** Sandboxed EmDash plugins get no visitor identity
-  on public routes, so this plugin runs in-process
-  (`definePlugin` from `emdash`).
+- **Native today, sandboxed build designed.** The published plugin runs
+  in-process (`definePlugin` from `emdash`) because of its React admin, its
+  private R2 photo bucket and its send-everything broadcast runs. Visitor
+  identity is not the reason: sandboxed plugins get `routeCtx.user` on private
+  routes. A sandboxed registry build is designed in
+  `docs/superpowers/specs/2026-12-22-sandboxed-registry-design.md`; upstream
+  gaps are in `docs/upstream-emdash.md`.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
   - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)

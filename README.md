@@ -2,7 +2,7 @@
 
 Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). Guests sign in with their atproto account, and those without an invite can join a waitlist. Organizers keep an invite list, promote people off the waitlist, build the registration form, export the registrations, and message guests by email or Bluesky DM. Invited guests see sections and photos nobody else can, and the site can show who's coming.
 
-It's a **native** EmDash plugin (in-process). Sandboxed plugins can't see who the visitor is on routes visitors call, and this plugin needs to.
+It's a **native** EmDash plugin (in-process), installed from npm rather than the EmDash registry. It uses React admin pages and a private R2 bucket for photos, which sandboxed plugins can't.
 
 Status: **0.5.**
 
