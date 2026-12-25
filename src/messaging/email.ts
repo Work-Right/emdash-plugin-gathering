@@ -35,13 +35,25 @@ export function emailOf(form: FormDefinition, registration: Registration): strin
 }
 
 /**
+ * The marker a sandboxed email plugin puts first in its error message, since
+ * EmDash's sandboxes keep the message but drop `code` and `retryable`:
+ * `[email-error/1 code=INVALID_REQUEST retryable=false] bad address`.
+ * The sandbox may add one short prefix ending in ": ". It can't contain a
+ * bracket, so in a marked message the plugin's own marker always wins over
+ * one quoted from upstream. Format documented in the README.
+ */
+const MARKED_ERROR_RE =
+	/^(?:[^\[\]\r\n]{0,200}: )?\[email-error\/1 code=([A-Za-z0-9_.-]{1,64}) retryable=(true|false)\](?: ([\s\S]*))?$/;
+
+/**
  * Send one email through EmDash's pipeline (`ctx.email`, `email:send`
  * capability). The plugin never sees the transport: `send()` resolves on
  * delivery and throws otherwise, so there is no message id.
  *
  * No provider (or the provider vanishing mid-run) is NOT_CONFIGURED and
- * retryable, so a broadcast stops. A thrown error is retryable unless the provider sets `retryable: false`
- * on it (a per-recipient refusal); a string `code` on the error is kept.
+ * retryable, so a broadcast stops. A thrown error is retryable unless the
+ * provider says otherwise (a per-recipient refusal): with `retryable: false`
+ * on the error, or with a marker in its message when the error has no `code`.
  */
 export async function sendEmail(email: EmailAccess | undefined, message: EmailMessage): Promise<SendResult> {
 	// No provider is a site problem, not this recipient's: stop the run.
@@ -53,11 +65,13 @@ export async function sendEmail(email: EmailAccess | undefined, message: EmailMe
 		const e = (error ?? {}) as { name?: unknown; code?: unknown; retryable?: unknown; message?: unknown };
 		const detail = typeof e.message === "string" ? e.message : String(error);
 		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: true, detail };
-		return {
-			ok: false,
-			code: typeof e.code === "string" && e.code ? e.code : "SEND_FAILED",
-			retryable: e.retryable !== false,
-			detail,
-		};
+		const code = typeof e.code === "string" && e.code ? e.code : null;
+		const own = { code: code ?? "SEND_FAILED", retryable: e.retryable !== false };
+		const marked = MARKED_ERROR_RE.exec(detail);
+		if (!marked) return { ok: false, ...own, detail };
+		const [, markedCode, markedRetryable, text] = marked;
+		// Go by `code`, not `retryable`: Cloudflare's sandbox can keep `retryable: true` while dropping `code`.
+		const result = code ? own : { code: markedCode!, retryable: markedRetryable === "true" };
+		return { ok: false, ...result, ...(text ? { detail: text } : {}) };
 	}
 }

@@ -254,6 +254,19 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 - A provider can mark a permanent, per-recipient refusal by throwing an error with `retryable: false`, plus an optional string `code`.
 - There is no provider message id, so email rows record `messageId: null`.
 
+**Writing a sandboxed email plugin?** EmDash's sandboxes pass on an error's message but can drop `code` and `retryable`. Without them, one bad address stops the whole broadcast. Put both in the message too, as a marker at the very start:
+
+```
+[email-error/1 code=INVALID_REQUEST retryable=false] bad address
+```
+
+- `email-error/1` is the format and its version.
+- `code` is 1 to 64 letters, digits, `_`, `.` or `-`.
+- `retryable` is required: `false` fails this recipient and continues, `true` stops the run.
+- Then a space and the text organizers see in the broadcast's history. It can be empty or run over several lines. Put any text quoted from the mail service here, never before the marker.
+
+If the error still has its own `code`, its fields are used and the marker is only removed from the text. A message without a valid marker is a plain error, as above.
+
 **HTML.** The body is light markdown:
 - `#`/`##` headings, `-` and `1.` lists, `**bold**`, `_italic_`;
 - `[label](https://…)` links and bare URLs.

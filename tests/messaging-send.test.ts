@@ -38,3 +38,89 @@ describe("sendEmail (ctx.email)", () => {
 		expect(await sendEmail({ send }, msg)).toMatchObject({ ok: false, code: "NOT_CONFIGURED", retryable: true });
 	});
 });
+
+describe("sendEmail with a marked error (sandboxed email plugins)", () => {
+	const thrown = (message: string, fields: Record<string, unknown> = {}) =>
+		sendEmail(
+			{
+				send: async () => {
+					throw Object.assign(new Error(message), fields);
+				},
+			},
+			msg,
+		);
+	const REFUSED = "[email-error/1 code=INVALID_REQUEST retryable=false]";
+
+	// What each EmDash sandbox puts in front of the plugin's own message.
+	it.each([
+		["Node and dev", "Plugin comail:0.2.0 hook email:deliver failed: "],
+		["Cloudflare, error name kept in the message", "ComailError: "],
+		["Cloudflare, message as thrown", ""],
+	])("reads the marker: %s", async (_, prefix) => {
+		expect(await thrown(`${prefix}${REFUSED} bad address`)).toEqual({ ok: false, code: "INVALID_REQUEST", retryable: false, detail: "bad address" });
+		expect(await thrown(`${prefix}[email-error/1 code=RATE_LIMITED retryable=true] slow down`)).toEqual({
+			ok: false,
+			code: "RATE_LIMITED",
+			retryable: true,
+			detail: "slow down",
+		});
+	});
+
+	it("goes by the marker when only retryable survived, as on Cloudflare", async () => {
+		expect(await thrown("ComailError: [email-error/1 code=RATE_LIMITED retryable=true] slow down", { retryable: true })).toMatchObject({
+			code: "RATE_LIMITED",
+			retryable: true,
+		});
+		expect(await thrown(`${REFUSED} bad address`, { retryable: true })).toMatchObject({ code: "INVALID_REQUEST", retryable: false });
+		expect(await thrown(`${REFUSED} bad address`, { code: "", retryable: true })).toMatchObject({ code: "INVALID_REQUEST", retryable: false });
+	});
+
+	it("keeps the error's own fields when it has a code, and drops the marker from the detail", async () => {
+		expect(await thrown(`${REFUSED} slow down`, { code: "RATE_LIMITED", retryable: true })).toEqual({
+			ok: false,
+			code: "RATE_LIMITED",
+			retryable: true,
+			detail: "slow down",
+		});
+	});
+
+	it("has no detail when nothing follows the marker", async () => {
+		for (const message of [REFUSED, `${REFUSED} `, `ComailError: ${REFUSED}`]) {
+			expect(await thrown(message), message).toEqual({ ok: false, code: "INVALID_REQUEST", retryable: false });
+		}
+	});
+
+	it("keeps long and multi-line text whole", async () => {
+		const text = `línea 1\n[línea 2]: ${"x".repeat(20_000)}`;
+		expect(await thrown(`${REFUSED} ${text}`)).toMatchObject({ code: "INVALID_REQUEST", detail: text });
+	});
+
+	it("isn't fooled by a marker inside the relayed text", async () => {
+		const real = "[email-error/1 code=RATE_LIMITED retryable=true]";
+		expect(await thrown(`Plugin comail:0.2.0 hook email:deliver failed: ${real} upstream said: ${REFUSED} no`)).toEqual({
+			ok: false,
+			code: "RATE_LIMITED",
+			retryable: true,
+			detail: `upstream said: ${REFUSED} no`,
+		});
+	});
+
+	it.each([
+		["not at the start", `relay down ${REFUSED} bad address`],
+		["after a line break", `relay down\nError: ${REFUSED} bad address`],
+		["after other brackets", `[relay] said: ${REFUSED} bad address`],
+		["after a very long prefix", `${"x".repeat(201)}: ${REFUSED} bad address`],
+		["an unknown version", "[email-error/2 code=INVALID_REQUEST retryable=false] bad address"],
+		["an illegal code", "[email-error/1 code=BAD REQUEST retryable=false] bad address"],
+		["a code over 64 characters", `[email-error/1 code=${"A".repeat(65)} retryable=false] bad address`],
+		["no retryable", "[email-error/1 code=INVALID_REQUEST] bad address"],
+		["text glued to the bracket", `${REFUSED}bad address`],
+	])("treats a marker it can't trust as a plain error: %s", async (_, message) => {
+		expect(await thrown(message)).toEqual({ ok: false, code: "SEND_FAILED", retryable: true, detail: message });
+		expect(await thrown(message, { retryable: false })).toEqual({ ok: false, code: "SEND_FAILED", retryable: false, detail: message });
+	});
+
+	it("still reports a missing provider as NOT_CONFIGURED", async () => {
+		expect(await thrown(`${REFUSED} x`, { name: "EmailNotConfiguredError" })).toMatchObject({ code: "NOT_CONFIGURED", retryable: true });
+	});
+});
