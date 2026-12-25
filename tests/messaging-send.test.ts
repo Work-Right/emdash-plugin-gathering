@@ -84,9 +84,10 @@ describe("sendEmail with a marked error (sandboxed email plugins)", () => {
 		});
 	});
 
-	it("has no detail when nothing follows the marker", async () => {
-		for (const message of [REFUSED, `${REFUSED} `, `ComailError: ${REFUSED}`]) {
-			expect(await thrown(message), message).toEqual({ ok: false, code: "INVALID_REQUEST", retryable: false });
+	it("shows the whole message when nothing follows the marker, so the organizer always sees something", async () => {
+		for (const message of [REFUSED, `${REFUSED} `, `${REFUSED}  `, `ComailError: ${REFUSED}`]) {
+			expect(await thrown(message), message).toEqual({ ok: false, code: "INVALID_REQUEST", retryable: false, detail: message });
+			expect(await thrown(message, { code: "OWN" }), message).toEqual({ ok: false, code: "OWN", retryable: true, detail: message });
 		}
 	});
 

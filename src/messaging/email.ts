@@ -72,6 +72,7 @@ export async function sendEmail(email: EmailAccess | undefined, message: EmailMe
 		const [, markedCode, markedRetryable, text] = marked;
 		// Go by `code`, not `retryable`: Cloudflare's sandbox can keep `retryable: true` while dropping `code`.
 		const result = code ? own : { code: markedCode!, retryable: markedRetryable === "true" };
-		return { ok: false, ...result, ...(text ? { detail: text } : {}) };
+		// Nothing after the marker: show the whole message rather than a blank reason.
+		return { ok: false, ...result, detail: text?.trim() ? text : detail };
 	}
 }

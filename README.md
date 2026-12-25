@@ -263,7 +263,7 @@ An organizer picks a channel and an audience, can add people by hand, and writes
 - `email-error/1` is the format and its version.
 - `code` is 1 to 64 letters, digits, `_`, `.` or `-`.
 - `retryable` is required: `false` fails this recipient and continues, `true` stops the run.
-- Then a space and the text organizers see in the broadcast's history. It can be empty or run over several lines. Put any text quoted from the mail service here, never before the marker.
+- Then a space and the text organizers see in the broadcast's history. It can run over several lines. If it's empty, organizers see the whole message, marker included. Put any text quoted from the mail service here, never before the marker.
 
 If the error still has its own `code`, its fields are used and the marker is only removed from the text. A message without a valid marker is a plain error, as above.
 
