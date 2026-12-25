@@ -252,6 +252,94 @@
       "created_at": "2026-12-22T10:57:49.524612-08:00",
       "updated_at": "2026-12-22T10:57:49.524612-08:00",
       "metadata_json": "{\"branch\":\"EPG-15-sandboxed-registry-design\",\"confidence\":95}"
+    },
+    {
+      "id": 24,
+      "change_id": "43fd82cb-9347-4c4e-8bb9-e404a8eba881",
+      "node_type": "action",
+      "title": "EPG-17: shared modules and route handlers without runtime emdash/zod",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:21:16.077047-08:00",
+      "updated_at": "2026-12-25T14:21:16.077047-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\",\"confidence\":90}"
+    },
+    {
+      "id": 25,
+      "change_id": "6d4b308f-3eba-4642-a228-93a313cbb2b4",
+      "node_type": "option",
+      "title": "Native routes: hand EmDash an object that imitates a zod schema",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:21:16.097277-08:00",
+      "updated_at": "2026-12-25T14:21:16.097277-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\"}"
+    },
+    {
+      "id": 26,
+      "change_id": "67d9aedb-a969-45e5-94d5-d7f5ddbfc5a0",
+      "node_type": "option",
+      "title": "Native routes: validate in our own wrapper, throw VALIDATION_ERROR ourselves",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:21:16.116243-08:00",
+      "updated_at": "2026-12-25T14:21:16.116243-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\"}"
+    },
+    {
+      "id": 27,
+      "change_id": "73d32270-2b95-4661-82e8-e087ca9c8bf7",
+      "node_type": "decision",
+      "title": "Validate in our own native wrapper; valibot schemas shared; pluginResponse from emdash/plugin",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:21:16.134085-08:00",
+      "updated_at": "2026-12-25T14:21:16.134085-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\",\"confidence\":88}"
+    },
+    {
+      "id": 28,
+      "change_id": "2f168ac6-d13c-4957-998c-030da1801677",
+      "node_type": "outcome",
+      "title": "EPG-17: 107k schema comparisons and 74 live requests match 0.5.0 except validation wording; live run caught a wrong formId the unit tests missed",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:31:48.417401-08:00",
+      "updated_at": "2026-12-25T14:31:48.417401-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\",\"confidence\":93}"
+    },
+    {
+      "id": 29,
+      "change_id": "a1408073-7d91-464d-b703-4b26ba477db2",
+      "node_type": "outcome",
+      "title": "Code review: valibot counts emoji as 2+, zod as 1; one shared length rule, 58,800 text cases match",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:35:01.714670-08:00",
+      "updated_at": "2026-12-25T14:35:01.714670-08:00",
+      "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\",\"confidence\":95}"
+    },
+    {
+      "id": 30,
+      "change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "node_type": "action",
+      "title": "EPG-18: read email error code/retryable from a versioned marker in the message when the sandbox drops the fields",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:36:16.543594-08:00",
+      "updated_at": "2026-12-25T14:36:16.543594-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":92,\"files\":[\"src/messaging/email.ts\"]}"
+    },
+    {
+      "id": 31,
+      "change_id": "07348da4-e7d9-48cd-ab65-305714695269",
+      "node_type": "outcome",
+      "title": "EPG-18: marker reader works for all three sandbox prefixes; unmarked errors unchanged",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:37:01.897135-08:00",
+      "updated_at": "2026-12-25T14:37:01.897135-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":93}"
     }
   ],
   "edges": [
@@ -518,6 +606,116 @@
       "weight": 1.0,
       "rationale": "deployed spike result",
       "created_at": "2026-12-22T10:57:49.559764-08:00"
+    },
+    {
+      "id": 25,
+      "from_node_id": 20,
+      "to_node_id": 24,
+      "from_change_id": "0341d929-0fb1-48b7-8672-5adc5b240b76",
+      "to_change_id": "43fd82cb-9347-4c4e-8bb9-e404a8eba881",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "step 2 of the design",
+      "created_at": "2026-12-25T14:21:43.164799-08:00"
+    },
+    {
+      "id": 26,
+      "from_node_id": 24,
+      "to_node_id": 25,
+      "from_change_id": "43fd82cb-9347-4c4e-8bb9-e404a8eba881",
+      "to_change_id": "6d4b308f-3eba-4642-a228-93a313cbb2b4",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T14:21:43.172346-08:00"
+    },
+    {
+      "id": 27,
+      "from_node_id": 24,
+      "to_node_id": 26,
+      "from_change_id": "43fd82cb-9347-4c4e-8bb9-e404a8eba881",
+      "to_change_id": "67d9aedb-a969-45e5-94d5-d7f5ddbfc5a0",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T14:21:43.180835-08:00"
+    },
+    {
+      "id": 28,
+      "from_node_id": 25,
+      "to_node_id": 27,
+      "from_change_id": "6d4b308f-3eba-4642-a228-93a313cbb2b4",
+      "to_change_id": "73d32270-2b95-4661-82e8-e087ca9c8bf7",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected",
+      "created_at": "2026-12-25T14:21:43.189871-08:00"
+    },
+    {
+      "id": 29,
+      "from_node_id": 26,
+      "to_node_id": 27,
+      "from_change_id": "67d9aedb-a969-45e5-94d5-d7f5ddbfc5a0",
+      "to_change_id": "73d32270-2b95-4661-82e8-e087ca9c8bf7",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "chosen",
+      "created_at": "2026-12-25T14:21:43.197418-08:00"
+    },
+    {
+      "id": 30,
+      "from_node_id": 24,
+      "to_node_id": 28,
+      "from_change_id": "43fd82cb-9347-4c4e-8bb9-e404a8eba881",
+      "to_change_id": "2f168ac6-d13c-4957-998c-030da1801677",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T14:31:48.436423-08:00"
+    },
+    {
+      "id": 31,
+      "from_node_id": 27,
+      "to_node_id": 28,
+      "from_change_id": "73d32270-2b95-4661-82e8-e087ca9c8bf7",
+      "to_change_id": "2f168ac6-d13c-4957-998c-030da1801677",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T14:31:48.448311-08:00"
+    },
+    {
+      "id": 32,
+      "from_node_id": 28,
+      "to_node_id": 29,
+      "from_change_id": "2f168ac6-d13c-4957-998c-030da1801677",
+      "to_change_id": "a1408073-7d91-464d-b703-4b26ba477db2",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "review fix",
+      "created_at": "2026-12-25T14:35:01.721737-08:00"
+    },
+    {
+      "id": 33,
+      "from_node_id": 16,
+      "to_node_id": 30,
+      "from_change_id": "9a17b8ac-af39-4ad4-a56b-95c50a7b8af7",
+      "to_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "sandboxed email providers need it",
+      "created_at": "2026-12-25T14:36:16.560190-08:00"
+    },
+    {
+      "id": 34,
+      "from_node_id": 30,
+      "to_node_id": 31,
+      "from_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "to_change_id": "07348da4-e7d9-48cd-ab65-305714695269",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T14:37:01.913821-08:00"
     }
   ]
 }

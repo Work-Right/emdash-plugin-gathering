@@ -1,6 +1,6 @@
 import type { StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
 
+import { GatheringError } from "../errors.js";
 import { queryAll, type Section, type SectionKind, type SectionVisibility } from "../storage.js";
 
 /**
@@ -99,12 +99,12 @@ export async function saveSection(
 		const newId = crypto.randomUUID();
 		const section: Section = { ...input, position: await nextPosition(coll), createdAt: now, updatedAt: now, updatedBy: by };
 		const res = await coll.compareAndSet(newId, null, section);
-		if (!res.applied) throw PluginRouteError.conflict("Couldn't create the section. Try again.");
+		if (!res.applied) throw GatheringError.conflict("Couldn't create the section. Try again.");
 		return { id: newId, revision: res.revision };
 	}
 	const current = await coll.getVersioned(id);
-	if (!current) throw PluginRouteError.notFound("Section not found.");
-	if (expectedRevision === null) throw PluginRouteError.badRequest("Pass the revision you're editing.");
+	if (!current) throw GatheringError.notFound("Section not found.");
+	if (expectedRevision === null) throw GatheringError.badRequest("Pass the revision you're editing.");
 	const backToPage = current.value.kind === "update" && input.kind === "section";
 	const next: Section = {
 		...current.value,
@@ -114,7 +114,7 @@ export async function saveSection(
 		updatedBy: by,
 	};
 	const res = await coll.compareAndSet(id, expectedRevision, next);
-	if (!res.applied) throw PluginRouteError.conflict("This section changed since you opened it. Reload first.");
+	if (!res.applied) throw GatheringError.conflict("This section changed since you opened it. Reload first.");
 	return { id, revision: res.revision };
 }
 

@@ -3,11 +3,12 @@ import { definePlugin } from "emdash";
 
 import { ADMIN_PAGES, ADMIN_WIDGETS } from "./admin-config.js";
 import { APPVIEW_HOST } from "./appview.js";
+import { nativeRoute } from "./native.js";
 import { adminInputs, createAdminHandlers } from "./routes/admin.js";
 import { broadcastInputs, createBroadcastHandlers } from "./routes/broadcasts.js";
 import { createSiteHandlers, siteInputs } from "./routes/site.js";
 import { createVisitorHandlers, declineInput, registerInput, waitlistJoinInput } from "./routes/visitor.js";
-import { DEFAULT_PHOTOS_BINDING, isBindingName } from "./site/bucket.js";
+import { bucketFromEnv, DEFAULT_PHOTOS_BINDING, isBindingName } from "./site/r2-bucket.js";
 import { PHOTO_MAX_BYTES } from "./site/photos.js";
 import { DEFAULT_DM_PDS, parsePdsOrigin, SETTINGS_SCHEMA } from "./settings.js";
 import { STORAGE } from "./storage.js";
@@ -83,6 +84,7 @@ export function gatheringPlugin(options: GatheringPluginOptions = {}): PluginDes
  * which is what makes `ctx.user` available. Site-content editing needs
  * `content:edit_any` (Editor). Organizer routes omit `permission`, so EmDash
  * requires `plugins:manage` (Admin). `attendees` is the only public route.
+ * Every handler goes through `nativeRoute`, which checks its input.
  */
 export function createPlugin(options: GatheringPluginOptions = {}) {
 	const { dmPds, photosBinding, allowedHosts } = config(options);
@@ -90,7 +92,7 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 	const visitor = createVisitorHandlers({ siteGuests });
 	const admin = createAdminHandlers();
 	const broadcasts = createBroadcastHandlers({ dmPds });
-	const site = createSiteHandlers({ photosBinding, siteGuests });
+	const site = createSiteHandlers({ bucket: () => bucketFromEnv(photosBinding), siteGuests });
 	return definePlugin({
 		id: PLUGIN_ID,
 		version: VERSION,
@@ -99,59 +101,58 @@ export function createPlugin(options: GatheringPluginOptions = {}) {
 		storage: STORAGE,
 		admin: { settingsSchema: SETTINGS_SCHEMA, pages: ADMIN_PAGES, widgets: ADMIN_WIDGETS },
 		routes: {
-			me: { permission: "content:read", handler: visitor.me },
-			register: { permission: "content:read", input: registerInput, handler: visitor.register },
-			decline: { permission: "content:read", input: declineInput, handler: visitor.decline },
-			"waitlist/join": { permission: "content:read", input: waitlistJoinInput, handler: visitor.waitlistJoin },
+			me: { permission: "content:read", handler: nativeRoute(visitor.me) },
+			register: { permission: "content:read", handler: nativeRoute(visitor.register, registerInput) },
+			decline: { permission: "content:read", handler: nativeRoute(visitor.decline, declineInput) },
+			"waitlist/join": { permission: "content:read", handler: nativeRoute(visitor.waitlistJoin, waitlistJoinInput) },
 
-			"invites/list": { input: adminInputs.invitesList, handler: admin.invitesList },
-			"invites/add": { input: adminInputs.invitesAdd, handler: admin.invitesAdd },
-			"invites/remove": { input: adminInputs.invitesRemove, handler: admin.invitesRemove },
-			"waitlist/list": { handler: admin.waitlistList },
-			"waitlist/promote": { input: adminInputs.waitlistPromote, handler: admin.waitlistPromote },
-			"waitlist/remove": { input: adminInputs.waitlistRemove, handler: admin.waitlistRemove },
-			"forms/list": { handler: admin.formsList },
-			"forms/get": { input: adminInputs.formsGet, handler: admin.formsGet },
-			"forms/save": { input: adminInputs.formsSave, handler: admin.formsSave },
-			"forms/activate": { input: adminInputs.formsActivate, handler: admin.formsActivate },
-			"registrations/list": { input: adminInputs.registrationsList, handler: admin.registrationsList },
-			"registrations/edit": { input: adminInputs.registrationsEdit, handler: admin.registrationsEdit },
+			"invites/list": { handler: nativeRoute(admin.invitesList, adminInputs.invitesList) },
+			"invites/add": { handler: nativeRoute(admin.invitesAdd, adminInputs.invitesAdd) },
+			"invites/remove": { handler: nativeRoute(admin.invitesRemove, adminInputs.invitesRemove) },
+			"waitlist/list": { handler: nativeRoute(admin.waitlistList) },
+			"waitlist/promote": { handler: nativeRoute(admin.waitlistPromote, adminInputs.waitlistPromote) },
+			"waitlist/remove": { handler: nativeRoute(admin.waitlistRemove, adminInputs.waitlistRemove) },
+			"forms/list": { handler: nativeRoute(admin.formsList) },
+			"forms/get": { handler: nativeRoute(admin.formsGet, adminInputs.formsGet) },
+			"forms/save": { handler: nativeRoute(admin.formsSave, adminInputs.formsSave) },
+			"forms/activate": { handler: nativeRoute(admin.formsActivate, adminInputs.formsActivate) },
+			"registrations/list": { handler: nativeRoute(admin.registrationsList, adminInputs.registrationsList) },
+			"registrations/edit": { handler: nativeRoute(admin.registrationsEdit, adminInputs.registrationsEdit) },
 			// "raw": return the pluginResponse as-is (CSV), not wrapped in { success, data }.
 			"registrations/export": {
-				input: adminInputs.registrationsExport,
 				response: "raw",
-				handler: admin.registrationsExport,
+				handler: nativeRoute(admin.registrationsExport, adminInputs.registrationsExport),
 			},
-			import: { input: adminInputs.importData, handler: admin.importData },
+			import: { handler: nativeRoute(admin.importData, adminInputs.importData) },
 
-			"broadcasts/audiences": { handler: broadcasts.audiences },
-			"broadcasts/list": { handler: broadcasts.list },
-			"broadcasts/get": { input: broadcastInputs.get, handler: broadcasts.get },
-			"broadcasts/test": { input: broadcastInputs.test, handler: broadcasts.test },
-			"broadcasts/send": { input: broadcastInputs.send, handler: broadcasts.send },
-			"broadcasts/retry": { input: broadcastInputs.retry, handler: broadcasts.retry },
+			"broadcasts/audiences": { handler: nativeRoute(broadcasts.audiences) },
+			"broadcasts/list": { handler: nativeRoute(broadcasts.list) },
+			"broadcasts/get": { handler: nativeRoute(broadcasts.get, broadcastInputs.get) },
+			"broadcasts/test": { handler: nativeRoute(broadcasts.test, broadcastInputs.test) },
+			"broadcasts/send": { handler: nativeRoute(broadcasts.send, broadcastInputs.send) },
+			"broadcasts/retry": { handler: nativeRoute(broadcasts.retry, broadcastInputs.retry) },
 
 			// Site content. Visitor reads are tier-checked in the plugin (spec §6).
-			sections: { permission: "content:read", handler: site.sections },
-			"photos/file": { permission: "content:read", input: siteInputs.photosFile, response: "raw", handler: site.photosFile },
-			"sections/list": { permission: EDIT_SITE, handler: site.sectionsList },
-			"sections/save": { permission: EDIT_SITE, input: siteInputs.sectionsSave, handler: site.sectionsSave },
-			"sections/move": { permission: EDIT_SITE, input: siteInputs.sectionsMove, handler: site.sectionsMove },
-			"sections/delete": { permission: EDIT_SITE, input: siteInputs.sectionsDelete, handler: site.sectionsDelete },
+			sections: { permission: "content:read", handler: nativeRoute(site.sections) },
+			"photos/file": { permission: "content:read", response: "raw", handler: nativeRoute(site.photosFile, siteInputs.photosFile) },
+			"sections/list": { permission: EDIT_SITE, handler: nativeRoute(site.sectionsList) },
+			"sections/save": { permission: EDIT_SITE, handler: nativeRoute(site.sectionsSave, siteInputs.sectionsSave) },
+			"sections/move": { permission: EDIT_SITE, handler: nativeRoute(site.sectionsMove, siteInputs.sectionsMove) },
+			"sections/delete": { permission: EDIT_SITE, handler: nativeRoute(site.sectionsDelete, siteInputs.sectionsDelete) },
 			"photos/upload": {
 				permission: EDIT_SITE,
 				request: { body: "bytes", maxBytes: PHOTO_MAX_BYTES },
-				handler: site.photosUpload,
+				handler: nativeRoute(site.photosUpload),
 			},
-			"photos/alt": { permission: EDIT_SITE, input: siteInputs.photosAlt, handler: site.photosAlt },
-			"photos/move": { permission: EDIT_SITE, input: siteInputs.photosMove, handler: site.photosMove },
-			"photos/delete": { permission: EDIT_SITE, input: siteInputs.photosDelete, handler: site.photosDelete },
-			"featured/list": { handler: site.featuredList },
-			"featured/set": { input: siteInputs.featuredSet, handler: site.featuredSet },
-			"featured/move": { input: siteInputs.featuredMove, handler: site.featuredMove },
+			"photos/alt": { permission: EDIT_SITE, handler: nativeRoute(site.photosAlt, siteInputs.photosAlt) },
+			"photos/move": { permission: EDIT_SITE, handler: nativeRoute(site.photosMove, siteInputs.photosMove) },
+			"photos/delete": { permission: EDIT_SITE, handler: nativeRoute(site.photosDelete, siteInputs.photosDelete) },
+			"featured/list": { handler: nativeRoute(site.featuredList) },
+			"featured/set": { handler: nativeRoute(site.featuredSet, siteInputs.featuredSet) },
+			"featured/move": { handler: nativeRoute(site.featuredMove, siteInputs.featuredMove) },
 			// The one public route: who's coming is public at every tier. It returns
 			// only curated, still-confirmed cards with appview-verified profiles.
-			attendees: { public: true, cacheControl: "public, max-age=60", handler: site.attendees },
+			attendees: { public: true, cacheControl: "public, max-age=60", handler: nativeRoute(site.attendees) },
 		},
 	});
 }

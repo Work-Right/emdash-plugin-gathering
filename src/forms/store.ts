@@ -1,6 +1,6 @@
 import type { KVAccess, StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
 
+import { GatheringError } from "../errors.js";
 import { queryAll, type StoredForm } from "../storage.js";
 import type { FormDefinition } from "./types.js";
 
@@ -31,7 +31,7 @@ export async function saveForm(
 	now: string,
 	expectedRevision: string | null = null,
 ): Promise<{ id: string; revision: string }> {
-	if (await slugTaken(coll, def.slug, id)) throw PluginRouteError.conflict("Slug already in use.");
+	if (await slugTaken(coll, def.slug, id)) throw GatheringError.conflict("Slug already in use.");
 
 	let formId: string;
 	let next: StoredForm;
@@ -42,9 +42,9 @@ export async function saveForm(
 		expected = null;
 	} else {
 		const current = await coll.getVersioned(id);
-		if (!current) throw PluginRouteError.notFound("Form not found.");
+		if (!current) throw GatheringError.notFound("Form not found.");
 		if (expectedRevision === null) {
-			throw PluginRouteError.badRequest("Pass the revision you're editing (from forms/get).");
+			throw GatheringError.badRequest("Pass the revision you're editing (from forms/get).");
 		}
 		formId = id;
 		next = {
@@ -59,10 +59,10 @@ export async function saveForm(
 
 	try {
 		const res = await coll.compareAndSet(formId, expected, next);
-		if (!res.applied) throw PluginRouteError.conflict("This form changed since you opened it.");
+		if (!res.applied) throw GatheringError.conflict("This form changed since you opened it.");
 		return { id: formId, revision: res.revision };
 	} catch (error) {
-		if (isUniqueViolation(error)) throw PluginRouteError.conflict("Slug already in use.");
+		if (isUniqueViolation(error)) throw GatheringError.conflict("Slug already in use.");
 		throw error;
 	}
 }
@@ -89,13 +89,13 @@ export async function activateForm(
 	id: string,
 	now: string,
 ): Promise<void> {
-	if (!(await coll.exists(id))) throw PluginRouteError.notFound("Form not found.");
+	if (!(await coll.exists(id))) throw GatheringError.notFound("Form not found.");
 	const previous = await kv.get<string>(ACTIVE_FORM_KEY);
 	if (previous && previous !== id) {
 		await coll.updateIf(previous, { where: {}, set: { status: "closed", updatedAt: now } });
 	}
 	const activated = await coll.updateIf(id, { where: {}, set: { status: "active", updatedAt: now } });
-	if (!activated.applied) throw PluginRouteError.notFound("Form not found.");
+	if (!activated.applied) throw GatheringError.notFound("Form not found.");
 	await kv.set(ACTIVE_FORM_KEY, id);
 }
 
