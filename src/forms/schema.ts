@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 import { GatheringError } from "../errors.js";
-import { integer, isoDateTime, object, strictObject, text, trimmed } from "../validation.js";
+import { integer, isoDateTime, maxText, object, strictObject, text, trimmed } from "../validation.js";
 import { FIELD_TYPES, type FormDefinition } from "./types.js";
 
 export const MAX_PAGES = 20;
@@ -9,8 +9,6 @@ export const MAX_FIELDS = 200;
 
 const NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const SLUG_RE = /^[a-z0-9-]{1,64}$/;
-
-const maxText = (max: number) => v.pipe(v.string(), v.maxLength(max));
 
 const optionSchema = object({ label: trimmed(1, 200), value: trimmed(1, 200) });
 

@@ -30,12 +30,11 @@ import { getSection, listSections, listUpdates, moveSection, saveSection, type S
 import { canSee, canSeePhoto, pageTier } from "../site/tier.js";
 import { addTombstones } from "../site/tombstones.js";
 import type { Featured, Invite, Photo, Registration, Section } from "../storage.js";
-import { object, parseInput, text } from "../validation.js";
+import { maxText, object, parseInput, text } from "../validation.js";
 
 const id = text(1, 100);
 const did = text(1, 400);
 const direction = v.picklist(["up", "down"]);
-const maxText = (max: number) => v.pipe(v.string(), v.maxLength(max));
 const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Inputs for the site routes, checked before each handler runs. */

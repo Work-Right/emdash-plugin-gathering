@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
-import { isoDateTime, looseObject, object, parseInput, record } from "../src/validation.js";
+import { isoDateTime, looseObject, maxText, object, parseInput, record, text, trimmed } from "../src/validation.js";
 
 const ok = (schema: v.GenericSchema, input: unknown) => v.safeParse(schema, input).success;
 
@@ -18,6 +18,21 @@ describe("object helpers", () => {
 		// "constructor" is a legal form field name.
 		expect(Object.keys(v.parse(record, { constructor: "x", a: 1 }))).toEqual(["constructor", "a"]);
 		expect(Object.keys(v.parse(record, JSON.parse('{"__proto__":{"admin":true},"a":1}')))).toEqual(["a"]);
+	});
+});
+
+describe("text limits", () => {
+	it("count an emoji as one character", () => {
+		for (const schema of [maxText(3), text(1, 3), trimmed(1, 3)]) {
+			expect(ok(schema, "😀😀😀")).toBe(true);
+			expect(ok(schema, "😀😀😀😀")).toBe(false);
+			expect(ok(schema, "abcd")).toBe(false);
+		}
+	});
+	it("trimmed measures after trimming, and a minimum refuses blank text", () => {
+		expect(v.parse(trimmed(1, 3), "  abc  ")).toBe("abc");
+		expect(ok(trimmed(1, 3), "   ")).toBe(false);
+		expect(ok(text(1, 3), "")).toBe(false);
 	});
 });
 

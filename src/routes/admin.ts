@@ -12,14 +12,13 @@ import { addInvites, listInvites, removeInvite } from "../invites.js";
 import { isDid } from "../identity.js";
 import { editRegistration, listRegistrations, registrationCounts } from "../registrations.js";
 import type { Featured, Invite, Photo, Registration, Section, StoredForm, WaitlistEntry } from "../storage.js";
-import { integer, object, parseInput, record, text } from "../validation.js";
+import { integer, maxText, object, parseInput, record, text } from "../validation.js";
 import { listWaitlist, promoteWaitlistEntry, removeWaitlistEntry, waitlistCounts } from "../waitlist.js";
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1));
 const kind = v.picklist(["allow", "latePass"]);
 const formRef = object({ formId: v.optional(nonEmpty) });
-const waitlistRef = object({ did: v.pipe(v.string(), v.maxLength(400), v.check(isDid, "Not a DID.")) });
-const maxText = (max: number) => v.pipe(v.string(), v.maxLength(max));
+const waitlistRef = object({ did: v.pipe(maxText(400), v.check(isDid, "Not a DID.")) });
 const pixels = v.pipe(integer, v.minValue(1), v.maxValue(20_000));
 /** Up to 5000 rows of one table in a buildtreat export. */
 const table = <const S extends v.GenericSchema>(row: S) => v.pipe(v.array(row), v.maxLength(5000));

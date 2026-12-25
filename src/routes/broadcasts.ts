@@ -27,7 +27,7 @@ import type { SendResult } from "../messaging/result.js";
 import { DEFAULT_DM_PDS, readDmConfig } from "../settings.js";
 import { type Broadcast, type BroadcastRecipient, type Invite, queryAll, type Registration, type StoredForm, type WaitlistEntry } from "../storage.js";
 import { listRegistrations } from "../registrations.js";
-import { object, parseInput, text, trimmed } from "../validation.js";
+import { maxText, object, parseInput, text, trimmed } from "../validation.js";
 
 const channel = v.picklist(CHANNELS);
 const body = trimmed(0, 20_000);
@@ -40,7 +40,7 @@ export const broadcastInputs = {
 	send: object({
 		channel,
 		audience: v.nullable(v.picklist(AUDIENCES)),
-		extras: v.pipe(v.array(v.pipe(v.string(), v.maxLength(320))), v.maxLength(500)),
+		extras: v.pipe(v.array(maxText(320)), v.maxLength(500)),
 		subject,
 		body,
 		/**

@@ -31,10 +31,17 @@ export const record = v.pipe(
 	v.transform((value) => Object.fromEntries(Object.entries(value).filter(([key]) => key !== "__proto__"))),
 );
 
-/** Trimmed text; the length limits apply after trimming. */
-export const trimmed = (min: number, max: number) => v.pipe(v.string(), v.trim(), v.minLength(min), v.maxLength(max));
+// valibot's own maxLength counts an emoji as two or more characters.
+const atMost = (max: number) =>
+	v.check<string, string>((value) => value.length <= max || Array.from(value).length <= max, `Use at most ${max} characters.`);
 
-export const text = (min: number, max: number) => v.pipe(v.string(), v.minLength(min), v.maxLength(max));
+/** Text of up to `max` characters, counted by code point. Use this for every text limit, never `v.maxLength`. */
+export const maxText = (max: number) => v.pipe(v.string(), atMost(max));
+
+export const text = (min: number, max: number) => v.pipe(v.string(), v.minLength(min), atMost(max));
+
+/** Trimmed text; the limits apply after trimming. */
+export const trimmed = (min: number, max: number) => v.pipe(v.string(), v.trim(), v.minLength(min), atMost(max));
 
 export const integer = v.pipe(v.number(), v.safeInteger());
 

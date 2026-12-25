@@ -9,13 +9,13 @@ import { didFromUser, type Tier, viewerTier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { confirmRegistration, declineRegistration, getRegistration } from "../registrations.js";
 import type { Invite, Registration, StoredForm, WaitlistEntry } from "../storage.js";
-import { looseObject, object, parseInput, record } from "../validation.js";
+import { looseObject, maxText, object, parseInput, record } from "../validation.js";
 import { backfillHandle, getWaitlistEntry, isWaitlistEmail, joinWaitlist, markPromoted, type WaitlistState, waitlistState } from "../waitlist.js";
 
 export const registerInput = object({ answers: record });
 export const declineInput = looseObject({});
 /** Length is checked after trimming, in the handler (isWaitlistEmail). */
-export const waitlistJoinInput = object({ email: v.pipe(v.string(), v.maxLength(1000)) });
+export const waitlistJoinInput = object({ email: maxText(1000) });
 
 export interface MeResponse {
 	did: string;
