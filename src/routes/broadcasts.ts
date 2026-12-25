@@ -1,6 +1,5 @@
 import type { RouteContext, StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
-import { z } from "astro/zod";
+import * as v from "valibot";
 
 import { AUDIENCES, audienceCounts, buildPeople, CHANNELS, type Channel, type Person, recipientsFor, resolveExtras } from "../broadcasts/audiences.js";
 import {
@@ -18,6 +17,7 @@ import {
 	runBroadcast,
 	unsentRecipients,
 } from "../broadcasts/ledger.js";
+import { GatheringError } from "../errors.js";
 import { getActiveForm } from "../forms/store.js";
 import { isDid } from "../identity.js";
 import { createDmSession, DM_MAX_GRAPHEMES, type DmSession, graphemeCount, resolveHandle, sendDm } from "../messaging/bsky-dm.js";
@@ -27,33 +27,32 @@ import type { SendResult } from "../messaging/result.js";
 import { DEFAULT_DM_PDS, readDmConfig } from "../settings.js";
 import { type Broadcast, type BroadcastRecipient, type Invite, queryAll, type Registration, type StoredForm, type WaitlistEntry } from "../storage.js";
 import { listRegistrations } from "../registrations.js";
+import { object, parseInput, text, trimmed } from "../validation.js";
 
-const channel = z.enum(CHANNELS);
-const body = z.string().trim().max(20_000);
-const subject = z.string().trim().max(300);
+const channel = v.picklist(CHANNELS);
+const body = trimmed(0, 20_000);
+const subject = v.optional(trimmed(0, 300));
+const broadcastId = object({ id: text(1, 100) });
 
-/** zod inputs for the broadcast routes (also passed to definePlugin). */
+/** Inputs for the broadcast routes, checked before each handler runs. */
 export const broadcastInputs = {
-	audiences: z.object({}).passthrough(),
-	list: z.object({}).passthrough(),
-	test: z.object({ channel, to: z.string().trim().min(1).max(320), subject: subject.optional(), body }),
-	send: z.object({
+	test: object({ channel, to: trimmed(1, 320), subject, body }),
+	send: object({
 		channel,
-		audience: z.enum(AUDIENCES).nullable(),
-		extras: z.array(z.string().max(320)).max(500),
-		subject: subject.optional(),
+		audience: v.nullable(v.picklist(AUDIENCES)),
+		extras: v.pipe(v.array(v.pipe(v.string(), v.maxLength(320))), v.maxLength(500)),
+		subject,
 		body,
 		/**
 		 * Idempotency key, one per compose: becomes the broadcast id, so a
 		 * double click or a resubmit is a 409 instead of a second delivery.
 		 */
-		requestId: z
-			.string()
-			.regex(/^[A-Za-z0-9_-]{8,100}$/, "requestId must be 8-100 letters, digits, _ or -.")
-			.optional(),
+		requestId: v.optional(
+			v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{8,100}$/, "requestId must be 8-100 letters, digits, _ or -.")),
+		),
 	}),
-	retry: z.object({ id: z.string().min(1).max(100) }),
-	get: z.object({ id: z.string().min(1).max(100) }),
+	retry: broadcastId,
+	get: broadcastId,
 };
 
 function collections(ctx: RouteContext) {
@@ -67,20 +66,20 @@ function collections(ctx: RouteContext) {
 	};
 }
 
-const notConfigured = (what: string) => new PluginRouteError("NOT_CONFIGURED", `${what} is not configured yet.`, 503);
-const upstream = (message: string) => new PluginRouteError("UPSTREAM_FAILED", message, 502);
+const notConfigured = (what: string) => new GatheringError("NOT_CONFIGURED", `${what} is not configured yet.`, 503);
+const upstream = (message: string) => new GatheringError("UPSTREAM_FAILED", message, 502);
 const describe = (r: { code: string; detail?: string }) => `${r.code}${r.detail ? `: ${r.detail}` : ""}`;
 
 /** Subject and body rules per channel; returns the subject to store. */
 function checkMessage(ch: Channel, input: { subject?: string | undefined; body: string }): string {
 	if (ch === "email") {
-		if (!input.subject || !input.body) throw PluginRouteError.badRequest("Subject and body are both required.");
+		if (!input.subject || !input.body) throw GatheringError.badRequest("Subject and body are both required.");
 		return input.subject;
 	}
-	if (!input.body) throw PluginRouteError.badRequest("Write the message first.");
+	if (!input.body) throw GatheringError.badRequest("Write the message first.");
 	const n = graphemeCount(input.body);
 	if (n > DM_MAX_GRAPHEMES) {
-		throw PluginRouteError.badRequest(`DMs max out at ${DM_MAX_GRAPHEMES} characters; this one is ${n}.`);
+		throw GatheringError.badRequest(`DMs max out at ${DM_MAX_GRAPHEMES} characters; this one is ${n}.`);
 	}
 	return "";
 }
@@ -203,18 +202,18 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 
 		/** One broadcast with every recipient row. */
 		async get(ctx: RouteContext) {
-			const input = broadcastInputs.get.parse(ctx.input);
+			const input = parseInput(broadcastInputs.get, ctx.input);
 			const broadcast = await getBroadcastView(collections(ctx), input.id);
-			if (!broadcast) throw PluginRouteError.notFound("Broadcast not found.");
+			if (!broadcast) throw GatheringError.notFound("Broadcast not found.");
 			return { broadcast };
 		},
 
 		/** One message to the organizer's own address or handle; nothing is recorded. */
 		async test(ctx: RouteContext) {
-			const input = broadcastInputs.test.parse(ctx.input);
+			const input = parseInput(broadcastInputs.test, ctx.input);
 			const subj = checkMessage(input.channel, input);
 			if (input.channel === "email") {
-				if (!isEmail(input.to)) throw PluginRouteError.badRequest("Enter a valid test address.");
+				if (!isEmail(input.to)) throw GatheringError.badRequest("Enter a valid test address.");
 				const res = await sendEmail(requireEmail(ctx), {
 					to: input.to,
 					subject: subj,
@@ -230,7 +229,7 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 			if (!isDid(did)) {
 				const resolved = await resolveHandle(http, session, input.to);
 				if (!resolved.ok && !resolved.retryable) {
-					throw PluginRouteError.badRequest(`Couldn't resolve ${input.to} to an account.`);
+					throw GatheringError.badRequest(`Couldn't resolve ${input.to} to an account.`);
 				}
 				if (!resolved.ok) throw upstream(`Couldn't resolve ${input.to} (${describe(resolved)}).`);
 				did = resolved.did;
@@ -242,7 +241,7 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 
 		/** Snapshot the recipients, then send in order. */
 		async send(ctx: RouteContext) {
-			const input = broadcastInputs.send.parse(ctx.input);
+			const input = parseInput(broadcastInputs.send, ctx.input);
 			const subj = checkMessage(input.channel, input);
 			if (input.channel === "email") requireEmail(ctx);
 			else await requireDmConfig(ctx);
@@ -250,11 +249,11 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 			const people = await loadPeople(ctx);
 			const extras = resolveExtras(input.extras, people, input.channel);
 			if (!extras.ok) {
-				throw PluginRouteError.badRequest(`Can't send to: ${extras.bad.join(", ")}.`, { bad: extras.bad });
+				throw GatheringError.badRequest(`Can't send to: ${extras.bad.join(", ")}.`, { bad: extras.bad });
 			}
 			const recipients = recipientsFor(input.audience, people, extras.recipients, input.channel);
 			if (!recipients.length) {
-				throw PluginRouteError.badRequest(
+				throw GatheringError.badRequest(
 					input.channel === "email" ? "Nobody with an email address to send to." : "Nobody to send to.",
 				);
 			}
@@ -276,7 +275,7 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 				{ ...broadcast, recipients, ...(input.requestId ? { id: input.requestId } : {}) },
 				now(),
 			);
-			if (!created) throw PluginRouteError.conflict("This broadcast was already sent.");
+			if (!created) throw GatheringError.conflict("This broadcast was already sent.");
 			const { id, run } = created;
 			const result = await execute(ctx, c, id, run, broadcast, session);
 			return { id, run: result, message: runMessage(result) };
@@ -284,20 +283,20 @@ export function createBroadcastHandlers(opts: { now?: () => Date; dmPds?: string
 
 		/** Resume a broadcast: send every row not yet sent (failed rows included). */
 		async retry(ctx: RouteContext) {
-			const input = broadcastInputs.retry.parse(ctx.input);
+			const input = parseInput(broadcastInputs.retry, ctx.input);
 			const c = collections(ctx);
 			const broadcast = await getBroadcast(c.broadcasts, input.id);
-			if (!broadcast) throw PluginRouteError.notFound("Broadcast not found.");
+			if (!broadcast) throw GatheringError.notFound("Broadcast not found.");
 			if (!(await unsentRecipients(c.broadcastRecipients, input.id)).length) {
-				throw PluginRouteError.badRequest("Nothing left to retry for that broadcast.");
+				throw GatheringError.badRequest("Nothing left to retry for that broadcast.");
 			}
 			if (broadcast.channel === "email") requireEmail(ctx);
 			const session = broadcast.channel === "dm" ? await dmSession(ctx) : null;
 
 			const claim = await claimRun(c.broadcasts, input.id, now());
 			if (!claim.ok) {
-				if (claim.reason === "missing") throw PluginRouteError.notFound("Broadcast not found.");
-				throw PluginRouteError.conflict("This broadcast is already sending. Try again in a few minutes.");
+				if (claim.reason === "missing") throw GatheringError.notFound("Broadcast not found.");
+				throw GatheringError.conflict("This broadcast is already sending. Try again in a few minutes.");
 			}
 			const result = await execute(ctx, c, input.id, claim.run, broadcast, session);
 			return { id: input.id, run: result, message: runMessage(result) };

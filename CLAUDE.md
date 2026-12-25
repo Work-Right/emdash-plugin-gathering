@@ -180,10 +180,20 @@ lives in buildtreat:
   - `import` (from buildtreat's D1)
   - `messaging/*` (transports: `email` over `ctx.email`, `bsky-dm` over `ctx.http`, `email-html`)
   - `broadcasts/*` (`audiences`, pure; `ledger`, the snapshot and the resumable run loop)
-  - `site/*` (`tier`, the one visibility rule; `sections`; `photos`, plus `strip-metadata` and `image-size` ported verbatim; `featured`, who's coming; `bucket`, the private R2 bucket via `cloudflare:workers`)
+  - `site/*` (`tier`, the one visibility rule; `sections`; `photos`, plus `strip-metadata` and `image-size` ported verbatim; `featured`, who's coming; `bucket`, the photo storage interface; `r2-bucket`, the private R2 bucket via `cloudflare:workers`)
 
   All of it runs against EmDash plugin storage, which only queries indexed
   fields and returns at most 100 rows a page.
+- **Shared code runs without `emdash` or zod.** Everything in `src/` except
+  `index.ts`, `native.ts`, `site/r2-bucket.ts`, `site/cloudflare-env.ts` and
+  `admin/` will also run in the sandboxed build, so at runtime it may import
+  only `valibot` and `emdash/plugin` (types from `emdash` are fine).
+  `tests/shared-imports.test.ts` enforces it. Throw `GatheringError`
+  (`src/errors.ts`), not `PluginRouteError`. Build schemas from the helpers in
+  `src/validation.ts`, not valibot's `object` and `record`, which accept
+  arrays. `src/native.ts` `nativeRoute()` checks a route's input and converts
+  the errors for EmDash; every native route goes through it, and none uses
+  EmDash's `input` option (zod only).
 - **Routes in `src/routes/`.** `visitor.ts` (`me`, `register`, `decline`, `waitlist/join`)
   declares `permission: "content:read"`, so `ctx.user` is set for signed-in
   Subscribers. `admin.ts` and `broadcasts.ts` routes keep EmDash's default

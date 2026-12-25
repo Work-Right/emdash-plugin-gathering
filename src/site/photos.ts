@@ -1,6 +1,6 @@
 import type { StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
 
+import { GatheringError } from "../errors.js";
 import type { Tier } from "../identity.js";
 import type { Photo, Section } from "../storage.js";
 import type { PhotoBucket } from "./bucket.js";
@@ -67,9 +67,9 @@ export async function addPhoto(
 	now: string,
 ): Promise<string> {
 	const section = await c.sections.get(sectionId);
-	if (!section) throw PluginRouteError.notFound("Section not found.");
+	if (!section) throw GatheringError.notFound("Section not found.");
 	// Updates render in the stream without photos, so they don't take any.
-	if (section.kind === "update") throw PluginRouteError.badRequest("Updates don't take photos. Add them to a section.");
+	if (section.kind === "update") throw GatheringError.badRequest("Updates don't take photos. Add them to a section.");
 	const id = crypto.randomUUID();
 	await bucket.put(id, photo.bytes, { httpMetadata: { contentType: photo.contentType } });
 	try {
@@ -92,7 +92,7 @@ export async function addPhoto(
 	if (!(await c.sections.exists(sectionId))) {
 		await bucket.delete(id).catch(() => undefined);
 		await c.photos.delete(id);
-		throw PluginRouteError.notFound("Section not found.");
+		throw GatheringError.notFound("Section not found.");
 	}
 	return id;
 }

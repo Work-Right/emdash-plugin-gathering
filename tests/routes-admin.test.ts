@@ -128,6 +128,7 @@ describe("registrations", () => {
 
 		const list = await s.admin.registrationsList(s.ctx({}));
 		expect(list.counts).toEqual({ confirmed: 1, declined: 0 });
+		expect(list.formId).toBe((await s.admin.formsList(s.ctx({}))).activeFormId);
 		expect(list.registrations[0]).toMatchObject({ did: ALICE, answers: { name: "Alice" } });
 
 		const edited = await s.admin.registrationsEdit(s.ctx({ did: ALICE, answers: { name: "Alice C", notes: "=1+1" } }));

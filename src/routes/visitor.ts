@@ -1,20 +1,21 @@
 import type { RouteContext, StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
-import { z } from "astro/zod";
+import * as v from "valibot";
 
 import { verifiedHandleFor } from "../appview.js";
+import { GatheringError } from "../errors.js";
 import { getActiveForm } from "../forms/store.js";
 import { type Gate, registrationGate } from "../gate.js";
 import { didFromUser, type Tier, viewerTier } from "../identity.js";
 import { matchInvite } from "../invites.js";
 import { confirmRegistration, declineRegistration, getRegistration } from "../registrations.js";
 import type { Invite, Registration, StoredForm, WaitlistEntry } from "../storage.js";
+import { looseObject, object, parseInput, record } from "../validation.js";
 import { backfillHandle, getWaitlistEntry, isWaitlistEmail, joinWaitlist, markPromoted, type WaitlistState, waitlistState } from "../waitlist.js";
 
-export const registerInput = z.object({ answers: z.record(z.string(), z.unknown()) });
-export const declineInput = z.object({}).passthrough();
+export const registerInput = object({ answers: record });
+export const declineInput = looseObject({});
 /** Length is checked after trimming, in the handler (isWaitlistEmail). */
-export const waitlistJoinInput = z.object({ email: z.string().max(1000) });
+export const waitlistJoinInput = object({ email: v.pipe(v.string(), v.maxLength(1000)) });
 
 export interface MeResponse {
 	did: string;
@@ -41,7 +42,7 @@ function collections(ctx: RouteContext) {
 /** The signed-in atproto visitor's DID; anything else is a 401. */
 function requireVisitor(ctx: RouteContext, siteGuests: boolean): string {
 	const did = didFromUser(ctx.user, { siteGuests });
-	if (!did) throw PluginRouteError.unauthorized("Sign in with your atproto account.");
+	if (!did) throw GatheringError.unauthorized("Sign in with your atproto account.");
 	return did;
 }
 
@@ -63,13 +64,13 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 	async function requireOpenForm(ctx: RouteContext) {
 		const { forms } = collections(ctx);
 		const active = await getActiveForm(forms, ctx.kv);
-		if (!active) throw PluginRouteError.notFound("Registration isn't open.");
+		if (!active) throw GatheringError.notFound("Registration isn't open.");
 		return active;
 	}
 
 	async function requireInvited(ctx: RouteContext) {
 		const who = await lookup(ctx, siteGuests);
-		if (!who.invited && !who.latePass) throw PluginRouteError.forbidden("You're not on the invite list.");
+		if (!who.invited && !who.latePass) throw GatheringError.forbidden("You're not on the invite list.");
 		return who;
 	}
 
@@ -110,11 +111,11 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 		 */
 		async waitlistJoin(ctx: RouteContext): Promise<{ waitlist: WaitlistState; entry: WaitlistEntry }> {
 			const who = await lookup(ctx, siteGuests);
-			const alreadyInvited = () => PluginRouteError.conflict("You're already invited.");
+			const alreadyInvited = () => GatheringError.conflict("You're already invited.");
 			if (who.invited || who.latePass) throw alreadyInvited();
-			const parsed = waitlistJoinInput.safeParse(ctx.input ?? {});
-			const email = parsed.success ? parsed.data.email.trim() : "";
-			if (!isWaitlistEmail(email)) throw PluginRouteError.badRequest("Enter a valid email so we can reach you.");
+			const parsed = v.safeParse(waitlistJoinInput, ctx.input ?? {});
+			const email = parsed.success ? parsed.output.email.trim() : "";
+			if (!isWaitlistEmail(email)) throw GatheringError.badRequest("Enter a valid email so we can reach you.");
 			const { invites, waitlist } = collections(ctx);
 			const visitorWho = { did: who.did, verifiedHandle: who.handle };
 			const entry = await joinWaitlist(waitlist, {
@@ -133,8 +134,8 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 			const active = await requireOpenForm(ctx);
 			const at = now();
 			const gate = registrationGate({ deadline: active.form.settings.deadline, now: at, latePass: who.latePass });
-			if (!gate.open) throw PluginRouteError.forbidden("Registration closed.");
-			const { answers } = registerInput.parse(ctx.input);
+			if (!gate.open) throw GatheringError.forbidden("Registration closed.");
+			const { answers } = parseInput(registerInput, ctx.input);
 			const res = await confirmRegistration(collections(ctx).registrations, {
 				did: who.did,
 				handle: who.handle,
@@ -143,7 +144,7 @@ export function createVisitorHandlers(opts: { now?: () => Date; siteGuests?: boo
 				raw: answers,
 				now: at.toISOString(),
 			});
-			if (!res.ok) throw PluginRouteError.badRequest("Check the highlighted fields.", { errors: res.errors });
+			if (!res.ok) throw GatheringError.badRequest("Check the highlighted fields.", { errors: res.errors });
 			return { registration: res.registration };
 		},
 

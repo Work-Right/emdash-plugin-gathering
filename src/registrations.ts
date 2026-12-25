@@ -1,6 +1,6 @@
 import type { StorageCollection } from "emdash";
-import { PluginRouteError } from "emdash";
 
+import { GatheringError } from "./errors.js";
 import type { FormDefinition } from "./forms/types.js";
 import { validateAnswers } from "./forms/validate.js";
 import { queryAll, type Registration, type StoredForm } from "./storage.js";
@@ -89,7 +89,7 @@ export async function editRegistration(
 	args: { did: string; form: FormDefinition; raw: Record<string, unknown>; now: string },
 ): Promise<Result> {
 	const existing = await coll.get(args.did);
-	if (!existing) throw PluginRouteError.notFound("Registration not found.");
+	if (!existing) throw GatheringError.notFound("Registration not found.");
 	const { answers, errors } = validateAnswers(args.form, { ...existing.answers, ...args.raw }, {
 		skipAgreements: true,
 		skipRequired: existing.status === "declined",

@@ -55,6 +55,9 @@
 		"smoke": "node scripts/smoke-pack.mjs",
 		"prepack": "pnpm build"
 	},
+	"dependencies": {
+		"valibot": "^1.6.0"
+	},
 	"peerDependencies": {
 		"astro": ">=7.0.0",
 		"emdash": ">=1.7.0",
