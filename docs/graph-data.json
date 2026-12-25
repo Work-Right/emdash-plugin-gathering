@@ -318,6 +318,28 @@
       "created_at": "2026-12-25T14:35:01.714670-08:00",
       "updated_at": "2026-12-25T14:35:01.714670-08:00",
       "metadata_json": "{\"branch\":\"EPG-17-shared-modules-runtime-free\",\"confidence\":95}"
+    },
+    {
+      "id": 30,
+      "change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "node_type": "action",
+      "title": "EPG-18: read email error code/retryable from a versioned marker in the message when the sandbox drops the fields",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:36:16.543594-08:00",
+      "updated_at": "2026-12-25T14:36:16.543594-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":92,\"files\":[\"src/messaging/email.ts\"]}"
+    },
+    {
+      "id": 31,
+      "change_id": "07348da4-e7d9-48cd-ab65-305714695269",
+      "node_type": "outcome",
+      "title": "EPG-18: marker reader works for all three sandbox prefixes; unmarked errors unchanged",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T14:37:01.897135-08:00",
+      "updated_at": "2026-12-25T14:37:01.897135-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":93}"
     }
   ],
   "edges": [
@@ -672,6 +694,28 @@
       "weight": 1.0,
       "rationale": "review fix",
       "created_at": "2026-12-25T14:35:01.721737-08:00"
+    },
+    {
+      "id": 33,
+      "from_node_id": 16,
+      "to_node_id": 30,
+      "from_change_id": "9a17b8ac-af39-4ad4-a56b-95c50a7b8af7",
+      "to_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "sandboxed email providers need it",
+      "created_at": "2026-12-25T14:36:16.560190-08:00"
+    },
+    {
+      "id": 34,
+      "from_node_id": 30,
+      "to_node_id": 31,
+      "from_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "to_change_id": "07348da4-e7d9-48cd-ab65-305714695269",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T14:37:01.913821-08:00"
     }
   ]
 }
