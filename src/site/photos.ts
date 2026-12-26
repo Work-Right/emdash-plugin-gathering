@@ -92,10 +92,11 @@ export async function addPhoto(
 		if (!importing) await bucket.delete(id).catch(() => undefined);
 		throw error;
 	}
-	// The section may have been deleted while the bytes uploaded: its delete
+	// The section may have been deleted, or turned into an update, while the bytes uploaded: its delete
 	// found no row for this photo. Undo, so nothing is left unreachable. (A
 	// delete that runs after this check sees the row and removes both.)
-	if (!(await c.sections.exists(sectionId))) {
+	const still = await c.sections.get(sectionId);
+	if (!still || still.kind === "update") {
 		await bucket.delete(id).catch(() => undefined);
 		await c.photos.delete(id);
 		throw GatheringError.notFound("Section not found.");

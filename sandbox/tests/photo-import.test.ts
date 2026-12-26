@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { preparePhoto } from "../../src/site/photos.js";
+import { deleteSection, preparePhoto } from "../../src/site/photos.js";
 import type { Section } from "../../src/storage.js";
-import { pngOfSize, pngWithText } from "../../tests/images.js";
-import { type ImportContext, retryImport, startImport, stopImport, unfinishedImports } from "../src/photo-import.js";
+import { exif, jpegWith, pngOfSize, pngWithChunk, pngWithText } from "../../tests/images.js";
+import { orientationOf } from "../src/orientation.js";
+import { type ImportContext, resumeImport, retryImport, startImport, stopImport, unfinishedImports } from "../src/photo-import.js";
 import { photoStore } from "../src/photo-store.js";
 import { counting, reset, world } from "./screen.js";
 
@@ -130,6 +131,26 @@ describe("import", () => {
 		expect(await outcome()).toMatchObject({ photos: 0, chunks: 0, records: 0 });
 	});
 
+	it("keeps a phone photo the right way up", async () => {
+		world.library.add("m1", jpegWith(40, 30, exif(6)), { mimeType: "image/jpeg" });
+		await startImport(ctx(), input, NOW);
+		const [photo] = (await world.storage.photos.query({})).items;
+		expect(photo!.data).toMatchObject({ width: 30, height: 40, contentType: "image/jpeg" });
+		const stored = new Uint8Array(await (await photoStore(world.storage.photoChunks).get(photo!.id))!.arrayBuffer());
+		expect(orientationOf(stored, "image/jpeg")).toBe(6);
+	});
+
+	it("refuses a sideways photo it can't keep upright, and leaves it in the library", async () => {
+		world.library.add("m1", pngWithChunk("eXIf", exif(6)));
+		await expect(startImport(ctx(), input, NOW)).rejects.toThrow(/stored on its side/);
+		expect(await outcome()).toEqual(UNTOUCHED);
+	});
+
+	it("starts nothing when no retry could be scheduled", async () => {
+		await expect(startImport(ctx(dies(await callNumber("cron.schedule"))), input, NOW)).rejects.toThrow();
+		expect(await outcome()).toEqual(UNTOUCHED);
+	});
+
 	it("refuses the 501st photo", async () => {
 		world.storage.photos.count = async () => 500;
 		await expect(startImport(ctx(), input, NOW)).rejects.toThrow(/500 private photos/);
@@ -152,11 +173,13 @@ describe("interrupted", () => {
 			await reload();
 			await startImport(ctx(dies(at)), input, NOW).catch(() => {});
 			const cut = await check(`cut off at call ${at}`);
-			if (!world.tasks.size) {
-				// Before the first retry was scheduled: nothing copied, and at most a warning with a button.
-				expect(cut).toMatchObject({ original: true, photos: 0 });
+			if (!cut.records && cut.original) {
+				// Before there was a record, so nothing was started.
+				expect(cut).toEqual(UNTOUCHED);
 				continue;
 			}
+			// A record always has a try coming.
+			expect(world.tasks.size).toBe(1);
 			// The scheduled try can be cut off too.
 			const { data } = [...world.tasks.values()].at(-1)!;
 			for (let again = 2; again <= 12; again += 5) {
@@ -246,9 +269,11 @@ describe("stop", () => {
 		const ends = new Set<string>();
 		for (let at = 1; at <= total; at++) {
 			await reload();
-			await startImport(ctx(async (n) => void (n === at && (await stopImport(ctx(), "m1").catch(() => {})))), input, NOW).catch(() => {});
+			const said = await startImport(ctx(async (n) => void (n === at && (await stopImport(ctx(), "m1").catch(() => {})))), input, NOW).then(() => "imported", String);
 			await runSchedule();
 			const end = await outcome();
+			// Never told it's done when the original is still public.
+			expect(said, `stopped at call ${at}`).toMatch(end.original ? /wasn't imported: someone stopped|hasn't finished importing/ : /^imported$/);
 			expect([FINISHED, UNTOUCHED], `stopped at call ${at}: ${JSON.stringify(end)}`).toContainEqual(end);
 			ends.add(JSON.stringify(end));
 		}
@@ -285,6 +310,25 @@ it("ignores other tasks", async () => {
 });
 
 describe("two runs of one import", () => {
+	it("whenever its section is deleted, keeps the original or says it was imported first", async () => {
+		const removed = await callNumber("media.delete");
+		const total = (await callsIn((c) => startImport(c, input, NOW))).length;
+		for (let at = 1; at <= total; at++) {
+			await reload();
+			const said = await startImport(ctx(async (n) => void (n === at && (await deleteSection(world.storage, photoStore(world.storage.photoChunks), "s1")))), input, NOW).then(() => "imported", String);
+			await runSchedule();
+			const end = await outcome();
+			expect(end, `deleted at call ${at}`).toEqual({ ...UNTOUCHED, original: at < removed });
+			if (at < total) expect(said, `deleted at call ${at}`).not.toBe("imported");
+		}
+	});
+	it("says so when another try is still at it", async () => {
+		const at = await callNumber("kv.compareAndSet", 2);
+		await startImport(ctx(dies(at)), input, NOW).catch(() => {});
+		world.library.media.delete = async () => { throw new Error("down"); };
+		const slow = resumeImport(ctx(async (n) => { if (n === 3) await resumeImport(ctx(), "m1", NOW).catch(() => {}); }), "m1", NOW);
+		expect(await slow.catch(String)).toBe("running");
+	});
 	it("the try that lost leaves the copy alone while the winner's delete is still failing", async () => {
 		const at = await callNumber("kv.compareAndSet", 2);
 		const remove = world.library.media.delete;

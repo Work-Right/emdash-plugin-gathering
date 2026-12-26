@@ -423,6 +423,7 @@ Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pag
 - **An import that's cut off says so.** The content page names the file until the import is done. The plugin keeps trying on its own, and you can press "Try again", or stop the import while the original hasn't been touched.
 - **The plugin can't check that the stored file is gone.** It checks that the library no longer lists the photo, but if EmDash fails to remove the file behind it, EmDash only writes that to its log (as of 1.8.0), and the public link keeps working. To be sure, use "Copy URL" in the Media Library before importing, and open that link afterwards.
 - **The plugin can't tell whether a page uses the image.** If one does, the image disappears from that page.
+- **Phone photos keep the right way up.** That one note is kept from a JPEG's metadata. A PNG or WebP stored on its side is refused, and stays in the library.
 - **Photos can be up to 8 MB**, JPEG, PNG or WebP. They're stored in the site's database, where they take about a third more space than the file.
 - **It asks for access to the whole Media Library** (read and delete), because EmDash has no smaller permission. It only touches the images you import.
 

@@ -7,6 +7,7 @@ import { addPhoto, PHOTO_MAX_BYTES, preparePhoto } from "../../src/site/photos.j
 import type { Photo, Section } from "../../src/storage.js";
 import { integer, object } from "../../src/validation.js";
 import { CAPS } from "./caps.js";
+import { orientationOf, upright } from "./orientation.js";
 import { type PhotoChunks, photoStore } from "./photo-store.js";
 
 /**
@@ -95,39 +96,62 @@ async function copy(ctx: ImportContext, mediaId: string, record: PhotoImport, no
 		if (await mediaOf(ctx).get(mediaId)) throw error;
 		throw new GatheringError(GONE, `“${record.filename}” is no longer in the Media Library, so it can't be imported.`, 404);
 	}
-	const prepared = preparePhoto(new Uint8Array(file.bytes));
+	const bytes = new Uint8Array(file.bytes);
+	const prepared = preparePhoto(bytes);
 	if (!prepared.ok) throw GatheringError.badRequest(prepared.error);
-	await addPhoto({ sections, photos }, store, record.sectionId, prepared, now.toISOString(), { id: record.photoId, alt: record.alt });
+	const photo = upright(prepared, orientationOf(bytes, prepared.contentType));
+	if (!photo) throw GatheringError.badRequest("This photo is stored on its side, and only a JPEG can be turned. Save an upright copy and import that.");
+	await addPhoto({ sections, photos }, store, record.sectionId, photo, now.toISOString(), { id: record.photoId, alt: record.alt });
+}
+
+/** How an import ended, or `running` when another try is still at it. */
+type Result = "finished" | "running" | "stopped";
+
+/** What became of an import that moved on while this run was busy. Clears up this run's copy if it was stopped. */
+async function overtaken(ctx: ImportContext, mediaId: string, photoId: string): Promise<Result> {
+	const current = await kvOf(ctx).get<PhotoImport>(keyOf(mediaId));
+	if (current?.photoId === photoId && current.phase !== "stop") return "running";
+	if ((await ctx.storage.photos.get(photoId))?.pending === false) return "finished";
+	await undo(ctx, mediaId, photoId);
+	return "stopped";
 }
 
 /** Take an import as far as it will go. Safe to repeat, and to run twice at once. */
-async function advance(ctx: ImportContext, mediaId: string, from: Versioned, now: Date, fresh = false): Promise<void> {
+async function advance(ctx: ImportContext, mediaId: string, from: Versioned, now: Date, fresh = false): Promise<Result> {
+	const { sections, photos } = ctx.storage;
 	const kv = kvOf(ctx);
 	const key = keyOf(mediaId);
-	const { photoId, phase } = from.value;
-	if (phase === "stop") return undo(ctx, mediaId, photoId);
+	const { photoId, sectionId, phase } = from.value;
+	let deleting = from;
+	if (phase === "stop") {
+		await undo(ctx, mediaId, photoId);
+		return "stopped";
+	}
 	if (phase === "copy") {
 		try {
 			await copy(ctx, mediaId, from.value, now, fresh);
 		} catch (error) {
 			const gone = error instanceof GatheringError && error.code === GONE;
 			// With no original there's nothing to import. Unless it's gone because another try just finished.
-			if (gone && !(await abandon(ctx, mediaId, from))) return;
+			if (gone && !(await abandon(ctx, mediaId, from))) return overtaken(ctx, mediaId, photoId);
 			throw error;
 		}
-		if (!(await kv.compareAndSet(key, from.revision, { ...from.value, phase: "delete" })).applied) {
-			// Another try got here first, or an organizer stopped the import and this copy is left over.
-			const current = await kv.get<PhotoImport>(key);
-			if (current?.photoId === photoId && current.phase === "delete") return;
-			if ((await ctx.storage.photos.get(photoId))?.pending) await undo(ctx, mediaId, photoId);
-			return;
-		}
+		const value: PhotoImport = { ...from.value, phase: "delete" };
+		const moved = await kv.compareAndSet(key, from.revision, value);
+		if (!moved.applied) return overtaken(ctx, mediaId, photoId);
+		deleting = { value, revision: moved.revision };
+	}
+	// A section deleted meanwhile takes the copy with it, so the original has to stay.
+	if (!(await sections.exists(sectionId))) {
+		await abandon(ctx, mediaId, deleting);
+		return "stopped";
 	}
 	// EmDash answers false when the file is already gone from the library, which is as good.
 	await mediaOf(ctx).delete(mediaId);
 	if (await mediaOf(ctx).get(mediaId)) throw new Error("the original is still in the Media Library");
-	await ctx.storage.photos.updateIf(photoId, { where: {}, set: { pending: false } });
+	const { applied } = await photos.updateIf(photoId, { where: {}, set: { pending: false } });
 	await kv.delete(key);
+	return applied ? "finished" : "stopped";
 }
 
 /** Copy an image from the Media Library into a section, and delete the original. */
@@ -141,11 +165,13 @@ export async function startImport(ctx: ImportContext, input: { mediaId: string; 
 		throw GatheringError.badRequest(`A site can hold ${CAPS.photos} private photos, and yours is full. Delete one first.`);
 	}
 	const record: PhotoImport = { phase: "copy", photoId: crypto.randomUUID(), sectionId, filename: item.filename, alt, startedAt: now.toISOString() };
+	// Before the record, so there's never a record that nothing will come back to.
+	await scheduleRetry(ctx, mediaId, 1, now);
 	const saved = await kvOf(ctx).compareAndSet(keyOf(mediaId), null, record);
 	if (!saved.applied) throw GatheringError.conflict(`“${item.filename}” is already being imported.`);
+	let result: Result;
 	try {
-		await scheduleRetry(ctx, mediaId, 1, now);
-		await advance(ctx, mediaId, { value: record, revision: saved.revision }, now, true);
+		result = await advance(ctx, mediaId, { value: record, revision: saved.revision }, now, true);
 	} catch (error) {
 		// Refused before anything was copied: there's nothing to finish.
 		if (error instanceof GatheringError) {
@@ -156,15 +182,17 @@ export async function startImport(ctx: ImportContext, input: { mediaId: string; 
 		ctx.log.error("photo import interrupted", { error: String(error) });
 		throw new GatheringError("INTERRUPTED", `“${item.filename}” hasn't finished importing. Its original may still be public.`, 500);
 	}
+	if (result === "running") throw GatheringError.conflict(`“${item.filename}” is still being imported by another try. Look again in a moment.`);
+	if (result === "stopped") {
+		throw GatheringError.conflict(`“${item.filename}” wasn't imported: someone stopped the import or deleted the section meanwhile. If it's still in the Media Library, anyone with its link can open it.`);
+	}
 	return item;
 }
 
-/** Try an unfinished import again. False when it has already finished. */
-export async function resumeImport(ctx: ImportContext, mediaId: string, now: Date): Promise<boolean> {
+/** Try an unfinished import again. Null when there is none. */
+export async function resumeImport(ctx: ImportContext, mediaId: string, now: Date): Promise<Result | null> {
 	const record = await kvOf(ctx).getVersioned<PhotoImport>(keyOf(mediaId));
-	if (!record) return false;
-	await advance(ctx, mediaId, record, now);
-	return true;
+	return record && advance(ctx, mediaId, record, now);
 }
 
 /** Give up on an import: the copy goes and the original stays. Refused once the original is being deleted. */

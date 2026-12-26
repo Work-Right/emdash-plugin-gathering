@@ -197,9 +197,11 @@ lives in buildtreat:
   stays `pending`, so hidden, until the original is gone. Never delete the
   original before the copy reads back, and never show the photo before the
   original is gone: `tests/photo-import.test.ts` cuts a run off at every call.
+  Stripping drops the EXIF orientation, which native's browser upload bakes in,
+  so `orientation.ts` puts that one tag back.
   `photo-store.ts` keeps the bytes as base64 chunks in `photo_chunks`, the one
   collection native doesn't have. `sandbox/src/caps.ts` holds the size caps.
-- **`sandbox/dist/plugin.mjs` is 124.4 KB of the registry's 128 KB.** It can't
+- **`sandbox/dist/plugin.mjs` is 126.6 KB of the registry's 128 KB.** It can't
   be split (the runner loads one module), so share code before adding any. Run
   `pnpm check-size`.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:

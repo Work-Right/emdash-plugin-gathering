@@ -32,6 +32,7 @@ const NOUN = { section: "section", update: "update" } as const;
 const MANY = { section: { cap: CAPS.sections, label: "sections" }, update: { cap: CAPS.updates, label: "updates" } } as const;
 /** Images on one page of the library. They load at full size. */
 const LIBRARY_ROWS = 12;
+const RETRIED = { finished: "Import finished.", running: "Another try is still running. Look again in a moment.", stopped: "That import was stopped." } as const;
 const WHO = { invited: "Invited guests", hidden: "Hidden draft" } as const;
 
 const list = (s: State): State => ({ view: "list", kind: s.kind });
@@ -49,9 +50,9 @@ async function checkRoom(admin: Admin, kind: SectionKind) {
 	if ((await admin.storage.sections.count({ kind })) >= cap) throw GatheringError.badRequest(`A site can hold ${cap} ${label}, and yours is full. Delete one first.`);
 }
 
-async function refuseWhileImporting(admin: Admin, match: (i: PhotoImport) => boolean, what: string) {
+async function refuseWhileImporting(admin: Admin, match: (i: PhotoImport) => boolean, then: string) {
 	const found = (await unfinishedImports(imports(admin))).find(match);
-	if (found) throw GatheringError.conflict(`“${found.filename}” hasn't finished importing into this section. Try it again or stop it first, then delete the ${what}.`);
+	if (found) throw GatheringError.conflict(`“${found.filename}” hasn't finished importing into this section. Try it again or stop it first, then ${then}.`);
 }
 
 // ── Views ──
@@ -141,7 +142,7 @@ async function editor(admin: Admin, view: View<State>): Promise<Block[]> {
 	];
 }
 
-async function photos(admin: Admin, view: View<State>): Promise<Block[]> {
+async function photos(admin: Admin, view: View<State>, unfinished: PhotoImport[]): Promise<Block[]> {
 	const s = view.state;
 	const { section } = await openSection(admin, s);
 	const page = await admin.storage.photos.query({ where: { sectionId: s.id! }, orderBy: { position: "asc" }, limit: BUSY_ROWS, ...(s.cursor ? { cursor: s.cursor } : {}) });
@@ -160,15 +161,18 @@ async function photos(admin: Admin, view: View<State>): Promise<Block[]> {
 				slot("move"),
 				slot("remove"),
 			],
-			page.items.map(({ id, data }, i) => ({
-				alt: data.alt || "—",
-				size: `${data.width} × ${data.height}`,
-				added: data.createdAt,
-				status: data.pending ? "Import not finished" : data.alt ? "On the site" : "Hidden until it has alt text",
-				edit: go(view, "Alt text", { ...s, view: "alt", photo: id }),
-				...moveMenu(view, id, { up: i > 0 || !!s.cursor, down: i < page.items.length - 1 || page.hasMore }),
-				...(data.pending ? {} : { remove: button("removePhoto", "Delete", view.value(id), confirm("Delete this photo?", `Delete ${data.alt ? `“${data.alt}”` : "this photo"}? This can't be undone.`, "Delete")) }),
-			})),
+			page.items.map(({ id, data }, i) => {
+				const busy = unfinished.some((u) => u.photoId === id);
+				return {
+					alt: data.alt || "—",
+					size: `${data.width} × ${data.height}`,
+					added: data.createdAt,
+					status: busy ? "Import not finished" : data.pending ? "Import was stopped" : data.alt ? "On the site" : "Hidden until it has alt text",
+					edit: go(view, "Alt text", { ...s, view: "alt", photo: id }),
+					...moveMenu(view, id, { up: i > 0 || !!s.cursor, down: i < page.items.length - 1 || page.hasMore }),
+					...(busy ? {} : { remove: button("removePhoto", "Delete", view.value(id), confirm("Delete this photo?", `Delete ${data.alt ? `“${data.alt}”` : "this photo"}? This can't be undone.`, "Delete")) }),
+				};
+			}),
 		),
 		...pager(view, page),
 	];
@@ -250,6 +254,8 @@ export const contentPage: Page<State> = {
 			const { kind } = checked.value;
 			// Turning one kind into the other adds to the other's count too.
 			if (!s.id || (await sections.get(s.id))?.kind !== kind) await checkRoom(admin, kind);
+			// Updates don't take photos, so the import could never finish.
+			if (s.id && kind === "update") await refuseWhileImporting(admin, (i) => i.sectionId === s.id, "make this an update");
 			await saveSection(sections, s.id ?? null, checked.value, admin.user, admin.now, s.revision ?? null);
 			return { state: { view: "list", kind }, done: `Saved “${checked.value.title}”.` };
 		},
@@ -260,7 +266,7 @@ export const contentPage: Page<State> = {
 			return { done: `Moved ${direction}.` };
 		},
 		async remove(admin, _s, { arg }) {
-			await refuseWhileImporting(admin, (i) => i.sectionId === arg, "section");
+			await refuseWhileImporting(admin, (i) => i.sectionId === arg, "delete the section");
 			if (!(await deleteSection(admin.storage, photoStore(admin.ctx.storage.photoChunks), arg))) throw GatheringError.notFound("That was already deleted.");
 			return { done: "Deleted." };
 		},
@@ -269,7 +275,7 @@ export const contentPage: Page<State> = {
 			return { state: photosOf(s), done: "Alt text saved." };
 		},
 		async removePhoto(admin, _s, { arg }) {
-			await refuseWhileImporting(admin, (i) => i.photoId === arg, "photo");
+			await refuseWhileImporting(admin, (i) => i.photoId === arg, "delete the photo");
 			if (!(await deletePhoto(admin.storage.photos, photoStore(admin.ctx.storage.photoChunks), arg))) throw GatheringError.notFound("That photo was already deleted.");
 			return { done: "Photo deleted." };
 		},
@@ -277,9 +283,11 @@ export const contentPage: Page<State> = {
 			const item = await startImport(imports(admin), { mediaId: s.media ?? "", sectionId: s.id ?? "", alt: str(values, "alt") }, new Date(admin.now));
 			return { state: photosOf(s), done: `Imported “${item.filename}” and deleted it from the Media Library.` };
 		},
-		async retry(admin, _s, { arg }) {
+		async retry(admin, s, { arg }) {
 			try {
-				return { done: (await resumeImport(imports(admin), arg, new Date(admin.now))) ? "Import finished." : "That import has already finished." };
+				const result = await resumeImport(imports(admin), arg, new Date(admin.now));
+				// The import view is about an image that's gone now.
+				return { done: result ? RETRIED[result] : "That import is already over.", ...(s.view === "import" ? { state: photosOf(s) } : {}) };
 			} catch (error) {
 				if (error instanceof GatheringError) throw error;
 				admin.ctx.log.error("photo import retry failed", { error: String(error) });
@@ -293,6 +301,6 @@ export const contentPage: Page<State> = {
 	},
 	async render(admin, view) {
 		const unfinished = await unfinishedImports(imports(admin));
-		return [header("Invite-only content"), ...warnings(view, unfinished), ...(await VIEWS[view.state.view](admin, view))];
+		return [header("Invite-only content"), ...warnings(view, unfinished), ...(await VIEWS[view.state.view](admin, view, unfinished))];
 	},
 };

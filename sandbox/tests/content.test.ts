@@ -228,6 +228,44 @@ describe("photos", () => {
 		expect(await world.storage.photoChunks.count()).toBe(0);
 	});
 
+	it("goes to the photos after a retry from the import view, whose image is gone", async () => {
+		const remove = world.library.media.delete;
+		world.library.media.delete = async () => {
+			throw new Error("down");
+		};
+		const s = await choose();
+		await s.submit("import");
+		world.library.media.delete = remove;
+		await s.press("Try again");
+		expect(s.problem).toBeUndefined();
+		expect(s.toast?.message).toBe("Import finished.");
+		expect(s.rows).toMatchObject([{ alt: "The room", status: "On the site" }]);
+	});
+
+	it("won't turn a section into an update while a photo is importing into it", async () => {
+		const read = world.library.media.readBytes;
+		world.library.media.readBytes = async () => {
+			throw new Error("down");
+		};
+		await (await choose()).submit("import");
+		world.library.media.readBytes = read;
+		const s = await editor();
+		await s.press("Edit");
+		await s.submit("save", { kind: "update", publishedAt: "2026-01-01" });
+		expect(s.problem).toMatch(/hasn't finished importing into this section. Try it again or stop it first, then make this an update/);
+		await s.submit("save", { title: "Renamed" });
+		expect(titles(s)).toEqual(["Renamed"]);
+	});
+
+	it("lets a stopped import's leftover photo be deleted", async () => {
+		await world.storage.photos.put("p1", photo(1, { pending: true }));
+		const s = await editor();
+		await s.press("Photos");
+		expect(s.rows).toMatchObject([{ status: "Import was stopped" }]);
+		await s.press("Delete");
+		expect(await photos()).toEqual([]);
+	});
+
 	it("moves a photo up from the top of the next page", async () => {
 		for (let i = 1; i <= 27; i++) await world.storage.photos.put(`p${i}`, photo(i));
 		const s = await editor();

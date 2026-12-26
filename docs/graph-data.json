@@ -1519,6 +1519,17 @@
       "weight": 1.0,
       "rationale": "implementation",
       "created_at": "2026-12-25T22:51:20.773029-08:00"
+    },
+    {
+      "id": 71,
+      "from_node_id": 67,
+      "to_node_id": 68,
+      "from_change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "to_change_id": "87aae8b1-eab7-4664-bc47-c142ddb350e1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Built and checked",
+      "created_at": "2026-12-25T22:58:03.363370-08:00"
     }
   ]
 }
