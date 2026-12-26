@@ -56,6 +56,9 @@ describe("sendEmail with a marked error (sandboxed email plugins)", () => {
 		["Node and dev", "Plugin comail:0.2.0 hook email:deliver failed: "],
 		["Cloudflare, error name kept in the message", "ComailError: "],
 		["Cloudflare, message as thrown", ""],
+		["a plain Error's name", "Error: "],
+		["a prerelease plugin version", "Plugin comail:1.0.0-rc.1+b hook email:deliver failed: "],
+		["both at once", "Plugin comail:0.2.0 hook email:deliver failed: ComailError: "],
 	])("reads the marker: %s", async (_, prefix) => {
 		expect(await thrown(`${prefix}${REFUSED} bad address`)).toEqual({ ok: false, code: "INVALID_REQUEST", retryable: false, detail: "bad address" });
 		expect(await thrown(`${prefix}[email-error/1 code=RATE_LIMITED retryable=true] slow down`)).toEqual({
@@ -110,7 +113,11 @@ describe("sendEmail with a marked error (sandboxed email plugins)", () => {
 		["not at the start", `relay down ${REFUSED} bad address`],
 		["after a line break", `relay down\nError: ${REFUSED} bad address`],
 		["after other brackets", `[relay] said: ${REFUSED} bad address`],
-		["after a very long prefix", `${"x".repeat(201)}: ${REFUSED} bad address`],
+		["in a server reply quoted by EmDash's SMTP provider", `SMTP RCPT TO failed: 451 busy: ${REFUSED} t`],
+		["in a mailbox refusal from EmDash's SMTP provider", `Mailbox unavailable (550 busy: ${REFUSED} t). The server rejected the sender or recipient.`],
+		["after other text and a colon", `SMTP said: ${REFUSED} bad address`],
+		["after another hook's failure", `Plugin comail:0.2.0 hook email:beforeSend failed: ${REFUSED} bad address`],
+		["after an error name that isn't letters only", `Comail2Error: ${REFUSED} bad address`],
 		["an unknown version", "[email-error/2 code=INVALID_REQUEST retryable=false] bad address"],
 		["an illegal code", "[email-error/1 code=BAD REQUEST retryable=false] bad address"],
 		["a code over 64 characters", `[email-error/1 code=${"A".repeat(65)} retryable=false] bad address`],

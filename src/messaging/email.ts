@@ -38,12 +38,21 @@ export function emailOf(form: FormDefinition, registration: Registration): strin
  * The marker a sandboxed email plugin puts first in its error message, since
  * EmDash's sandboxes keep the message but drop `code` and `retryable`:
  * `[email-error/1 code=INVALID_REQUEST retryable=false] bad address`.
- * The sandbox may add one short prefix ending in ": ". It can't contain a
- * bracket, so in a marked message the plugin's own marker always wins over
- * one quoted from upstream. Format documented in the README.
+ * Format documented in the README.
+ *
+ * Only what the sandboxes put in front is accepted before it, as captured on
+ * EmDash 1.8.0: "Plugin <id>:<version> hook email:deliver failed: " (Node,
+ * dev) and the error's class name, "ComailError: " (Cloudflare). These track
+ * EmDash's wording: if it changes, marked errors count as plain ones and stop
+ * the run until this is updated. Anything looser would believe a marker in a
+ * mail server's reply, which EmDash's own SMTP provider quotes in its errors.
+ *
+ * Known gap: a provider that throws a server's text with nothing in front
+ * can't be told apart from a real marker. The server could then affect only
+ * how its own refusal is recorded and whether the run goes on.
  */
 const MARKED_ERROR_RE =
-	/^(?:[^\[\]\r\n]{0,200}: )?\[email-error\/1 code=([A-Za-z0-9_.-]{1,64}) retryable=(true|false)\](?: ([\s\S]*))?$/;
+	/^(?:Plugin [^\[\]\r\n]{1,150} hook email:deliver failed: )?(?:[A-Za-z]{0,60}Error: )?\[email-error\/1 code=([A-Za-z0-9_.-]{1,64}) retryable=(true|false)\](?: ([\s\S]*))?$/;
 
 /**
  * Send one email through EmDash's pipeline (`ctx.email`, `email:send`
