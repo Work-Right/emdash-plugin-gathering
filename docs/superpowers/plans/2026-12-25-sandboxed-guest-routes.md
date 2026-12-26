@@ -257,7 +257,7 @@ export default plugin;
       State what this can't fix: copies already fetched, or knowing whether a
       link was shared.
 - [ ] README and CLAUDE.md: what `sandbox/` is, how to run its tests, and that it
-      isn't published. Changelog entry.
+      isn't published. The changelog entry waits until it is.
 - [ ] Commit.
 
 ## Task 6: finish

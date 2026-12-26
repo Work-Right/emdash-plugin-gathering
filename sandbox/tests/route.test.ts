@@ -49,6 +49,8 @@ describe("sandboxRoute", () => {
 		expect(JSON.stringify(error.mock.calls)).toContain("secret detail");
 		// Public answers are cached, so a failure there is thrown instead.
 		await expect(sandboxRoute(() => boom, { public: true })(route, ctx)).rejects.toThrow(/^Something went wrong/);
+		const refuse = async () => Promise.reject(GatheringError.notFound("No."));
+		await expect(sandboxRoute(() => refuse, { public: true })(route, ctx)).rejects.toThrow(/^Something went wrong/);
 	});
 
 	it("takes the user from the host, never from the request", async () => {

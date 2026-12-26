@@ -13,7 +13,7 @@ import { collectionName } from "../src/route.js";
  */
 const MAX_CALLS = 25;
 /** The most a sandboxed site may hold (design spec, "Size caps"). The routes that create these must enforce it. */
-const CAPS = { sections: 200, updates: 200, photos: 500, cards: 500 };
+const CAPS = { sections: 200, updates: 200, photos: 500, cards: 200 };
 const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 
 async function world() {
@@ -109,6 +109,6 @@ it("attendees: as many cards as a site may hold, and nothing cached", async () =
 		});
 	}
 	const { made, result } = await calls("attendees", w, {}, handles);
-	expect(result.data.attendees).toHaveLength(200);
+	expect(result.data.attendees).toHaveLength(CAPS.cards);
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
 });

@@ -450,6 +450,17 @@
       "created_at": "2026-12-25T18:57:15.632248-08:00",
       "updated_at": "2026-12-25T18:57:15.632248-08:00",
       "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":92}"
+    },
+    {
+      "id": 42,
+      "change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "node_type": "decision",
+      "title": "EPG-19: cap sandboxed sites at 200 sections, 200 updates, 500 photos, 500 cards; refuse at creation, never truncate on read",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T19:00:33.646636-08:00",
+      "updated_at": "2026-12-25T19:00:33.646636-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"4268369\",\"confidence\":85}"
     }
   ],
   "edges": [
@@ -925,6 +936,17 @@
       "weight": 1.0,
       "rationale": "result",
       "created_at": "2026-12-25T18:57:15.639108-08:00"
+    },
+    {
+      "id": 44,
+      "from_node_id": 41,
+      "to_node_id": 42,
+      "from_change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "to_change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "found in code review",
+      "created_at": "2026-12-25T19:00:33.654896-08:00"
     }
   ]
 }

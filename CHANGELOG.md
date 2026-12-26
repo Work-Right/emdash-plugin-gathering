@@ -6,9 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Internal
-- `sandbox/`: a sandboxed build for EmDash's plugin registry, serving the guest routes. Not published, and not in the npm package (EPG-19).
-
 ### Changed
 - Input is validated with valibot, now a dependency of the package, instead of zod. Routes, statuses and error codes are the same; the wording inside `error.details` for malformed input is different (EPG-17).
 - Published as the unscoped `emdash-plugin-gathering`: the `@work-right` npm scope isn't available. The descriptor's `entrypoint` and `adminEntry` use the new name, and the README points at the unscoped `emdash-plugin-comail` (#13).

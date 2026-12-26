@@ -1,5 +1,13 @@
 [
   {
+    "hash": "4268369a9acc645f5558143d7b5262e3e064de17",
+    "short_hash": "4268369",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T19:00:28-08:00",
+    "message": "test(EPG-19): set size caps for sandboxed sites and test the routes at them\n\nEvery 100 rows costs one of the 30 calls Cloudflare allows a request, so a\nlarge enough site would break the sections page for every guest. The spec now\ncaps sections, updates, photos and cards, to be enforced where they're created.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 4
+  },
+  {
     "hash": "a4e2b784d3720c855b100157f9ab05e9532a8f6d",
     "short_hash": "a4e2b78",
     "author": "Bryan Guffey",

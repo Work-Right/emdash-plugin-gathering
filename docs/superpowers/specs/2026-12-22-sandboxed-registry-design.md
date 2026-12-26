@@ -134,7 +134,8 @@ proxies it.
 Each page of 100 rows is one of the 30 calls Cloudflare allows a request, so a
 big enough site would make `sections` or `attendees` fail for everyone. The
 sandboxed build therefore caps what a site can hold: 200 sections, 200 updates,
-500 photos and 500 who's-coming cards. The steps that add creating them (4 to 6)
+500 photos and 200 shown who's-coming cards (`attendees` already lists at most
+200, in both builds). The steps that add creating them (4 to 6)
 must refuse the next one with a clear message; cutting the list on read would
 hide content silently. `sandbox/tests/limits.test.ts` runs the guest routes at
 these sizes. Native has no such caps.

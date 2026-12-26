@@ -42,12 +42,12 @@ export function sandboxRoute<T>(
 			const siteGuests = !opts.public && (await ctx.settings.get<unknown>("siteGuests")) === true;
 			return { ok: true, data: await pick({ siteGuests })(merged) };
 		} catch (error) {
-			if (error instanceof GatheringError) {
+			// Answers on the public route are cached, errors included, so there everything is thrown.
+			if (error instanceof GatheringError && !opts.public) {
 				const { code, status, message, details } = error;
 				return { ok: false, error: { code, status, message, ...(details === undefined ? {} : { details }) } };
 			}
 			ctx.log.error("route failed", { error: String(error) });
-			// A returned error would be cached with the public route's max-age.
 			if (opts.public) throw new Error(GENERIC);
 			return { ok: false, error: { code: "INTERNAL", status: 500, message: GENERIC } };
 		}
