@@ -44,9 +44,13 @@ Shared modules may import `emdash` types only. Two runtime imports have to go:
 
 1. **`PluginRouteError`** becomes our own `GatheringError` (`code`, `status`,
    `message`, `details`). The native wrapper turns it into `PluginRouteError`,
-   so native responses don't change. The sandboxed wrapper returns
-   `{ ok: false, error: { code, status, message, details } }`, because a
-   sandboxed handler can't choose an HTTP status.
+   so native responses don't change. Every sandboxed route answers
+   `{ ok: true, data }` or
+   `{ ok: false, error: { code, status, message, details? } }`, because a
+   sandboxed handler can't choose an HTTP status. An unexpected error is logged
+   and answered as `INTERNAL` with a generic message, except on the public
+   route, which throws it: its successful answers are cacheable, and a returned
+   error would be cached too.
 2. **`astro/zod`** is 458 KB of the current 515 KB server bundle; our code is
    69 KB. Shared validation moves to a tree-shakeable validator. The choice is
    made in the spike, by measured size.
@@ -88,9 +92,25 @@ Import:
    the stripped bytes.
 3. It writes the bytes as base64 chunks under 1 MB each, then the photo row,
    then checks they read back.
-4. Only then does it delete the original (`media:write`). If the delete fails,
-   the page says the original is still in the Media Library and offers to try
-   again.
+4. Only then does it delete the original (`media:write`), and confirms the
+   delete.
+
+An import can stop halfway, or the delete can fail, and either would leave a
+private photo's original public. Safeguards (approved by Bryan, 2026-12-25):
+
+- **A record first.** Before step 2 the plugin saves a record naming the
+  original. It's cleared only once the delete is confirmed.
+- **Hidden until finished.** While that record exists, guests don't see the
+  photo, and the content page marks it "import not finished".
+- **Retries and a standing warning.** A scheduled task retries the delete. Until
+  it succeeds, the content page shows a warning that names the file.
+- **A warning before importing.** The page says the original's link is public
+  until the import finishes.
+- **Tests** for a failed delete, for an interrupted import, and that the
+  original's URL returns 404 after a finished one.
+
+What this can't fix: copies someone already fetched, and knowing whether the
+link was shared.
 
 The import page shows a confirmation that names the file and says the original
 will be deleted. It must not offer an image that site content already uses.
@@ -108,6 +128,17 @@ Limits, stated in the UI and the README:
 
 Reads are unchanged: `photos/file` checks the section's tier, and the site
 proxies it.
+
+## Size caps
+
+Each page of 100 rows is one of the 30 calls Cloudflare allows a request, so a
+big enough site would make `sections` or `attendees` fail for everyone. The
+sandboxed build therefore caps what a site can hold: 200 sections, 200 updates,
+500 photos and 200 shown who's-coming cards (`attendees` already lists at most
+200, in both builds). The steps that add creating them (4 to 6)
+must refuse the next one with a clear message; cutting the list on read would
+hide content silently. `sandbox/tests/limits.test.ts` runs the guest routes at
+these sizes. Native has no such caps.
 
 ## Broadcasts
 

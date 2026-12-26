@@ -43,3 +43,32 @@ jobs:
       # createPlugin from, and the admin entry its admin registry imports.
       - name: Package smoke test
         run: pnpm smoke
+
+  # The EmDash registry build (sandbox/). Tests run the built plugin in EmDash's
+  # own sandbox runner.
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sandbox
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Build and check the registry's size limits
+        run: pnpm build && pnpm check-size
+
+      - name: Tests (vitest, in workerd)
+        run: pnpm test

@@ -1,0 +1,31 @@
+{
+	"name": "emdash-plugin-gathering-sandbox",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Sandboxed build of emdash-plugin-gathering for the EmDash plugin registry",
+	"license": "MIT",
+	"type": "module",
+	"main": "./dist/index.mjs",
+	"exports": {
+		".": "./dist/index.mjs",
+		"./sandbox": "./dist/plugin.mjs",
+		"./manifest.json": "./dist/manifest.json"
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "emdash-plugin build",
+		"check-size": "node scripts/check-size.mjs",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@emdash-cms/plugin-cli": "0.13.9",
+		"@emdash-cms/plugin-test": "0.2.16",
+		"emdash": "1.8.0",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.5",
+		"vitest": "^4.1.12"
+	}
+}

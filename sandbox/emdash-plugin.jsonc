@@ -1,0 +1,33 @@
+{
+	"slug": "gathering",
+	// Placeholder until the plugin is listed. The CLI refuses to publish when it
+	// doesn't match the signed-in account.
+	"publisher": "did:plc:abcdefghijklmnopqrstuvwx",
+	"license": "MIT",
+	"author": { "name": "Work-Right" },
+	"security": { "url": "https://github.com/Work-Right/emdash-plugin-gathering/security" },
+	"description": "Invite-only gatherings: guests register with their atproto account.",
+	"capabilities": ["network:request"],
+	"allowedHosts": ["public.api.bsky.app"],
+	// src/storage.ts STORAGE, with the names the registry allows (tests/manifest.test.ts).
+	"storage": {
+		"invites": { "indexes": ["kind", "did", "handle"] },
+		"forms": { "indexes": ["status", "updatedAt"], "uniqueIndexes": ["slug"] },
+		"registrations": { "indexes": ["status", "formId", "updatedAt"] },
+		"broadcasts": { "indexes": ["createdAt", "channel"] },
+		"broadcast_recipients": { "indexes": ["broadcastId", "status", "order"] },
+		"sections": { "indexes": ["kind", "position", "publishedAt"] },
+		"photos": { "indexes": ["sectionId", "position"] },
+		"featured": { "indexes": ["shown", "position"] },
+		"waitlist": { "indexes": ["status", "createdAt"] }
+	},
+	"admin": {
+		"settingsSchema": {
+			"siteGuests": {
+				"type": "boolean",
+				"label": "Accept guests signed in by the site",
+				"description": "Turn on only if your site's own code verifies each guest's DID before calling this plugin."
+			}
+		}
+	}
+}
