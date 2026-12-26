@@ -97,8 +97,44 @@ export async function downloadResponse(res: Response, fallbackName: string): Pro
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** A thrown value as a message for the page. */
-export function messageOf(error: unknown, fallback = "Something went wrong."): string {
+const MAX_FIELD_MESSAGES = 3;
+
+/** "sectionId" → "Section id". */
+const humanize = (key: string) => {
+	const words = key.replace(/([A-Z])/g, " $1").toLowerCase();
+	return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** The messages in a route's validation details (`{ _errors, field: { _errors, … } }`), each naming its field. */
+function fieldMessages(details: Record<string, unknown> | undefined, labels: Record<string, string>): string[] {
+	const out: string[] = [];
+	const walk = (node: unknown, where: string) => {
+		if (typeof node !== "object" || node === null) return;
+		const { _errors: errors, ...fields } = node as Record<string, unknown>;
+		if (!Array.isArray(errors)) return;
+		for (const message of errors) out.push(where ? `${where}: ${String(message)}` : String(message));
+		for (const [key, child] of Object.entries(fields)) {
+			const name = /^\d+$/.test(key) ? String(Number(key) + 1) : where ? humanize(key).toLowerCase() : (labels[key] ?? humanize(key));
+			walk(child, where ? `${where} ${name}` : name);
+		}
+	};
+	walk(details, "");
+	return out;
+}
+
+/**
+ * A thrown value as a message for the page. When a route refused its input,
+ * that's which fields and why, not just "Invalid request body"; `labels`
+ * says what the page calls a field, where that isn't its key.
+ */
+export function messageOf(error: unknown, fallback = "Something went wrong.", labels: Record<string, string> = {}): string {
+	if (error instanceof ApiError) {
+		const fields = fieldMessages(error.details, labels);
+		if (fields.length) {
+			const more = fields.length - MAX_FIELD_MESSAGES;
+			return fields.slice(0, MAX_FIELD_MESSAGES).join(" ") + (more > 0 ? ` And ${more} more.` : "");
+		}
+	}
 	return error instanceof Error && error.message ? error.message : fallback;
 }
 

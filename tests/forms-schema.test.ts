@@ -141,3 +141,26 @@ describe("settings.emailField", () => {
 		rejects(withEmail("nope"), /email field/i);
 	});
 });
+
+describe("issue messages", () => {
+	it("says where each problem is, numbered the way the form builder numbers fields", () => {
+		const issuesOf = (def: unknown): string[] => {
+			try {
+				parseFormDefinition(def);
+			} catch (e) {
+				return (e as { details: { issues: Array<{ message: string }> } }).details.issues.map((i) => i.message);
+			}
+			return [];
+		};
+		expect(issuesOf({ ...valid, name: " " })).toEqual(["Form name: Can't be blank."]);
+		expect(issuesOf({ ...valid, settings: { ...valid.settings, submitLabel: "" } })).toEqual(["Confirm button: Can't be blank."]);
+		const page2 = (f: Parameters<typeof field>[0]) => ({ ...valid, pages: [...valid.pages, { fields: [field({ name: "ok", type: "text" }), field(f)] }] });
+		expect(issuesOf(page2({ id: "f2", name: "", label: "", type: "text" }))).toEqual([
+			"Field 2.2 label: Can't be blank.",
+			"Field 2.2 name: Use lowercase letters, digits or _, starting with a letter.",
+		]);
+		expect(issuesOf(page2({ name: "diet", type: "select", options: [{ label: "Any", value: "any" }, { label: "", value: "x" }] }))).toEqual(["Field 2.2 option 2 label: Can't be blank."]);
+		expect(issuesOf(page2({ name: "diet", type: "select", options: [] }))).toEqual(['Field 2.2: "diet" needs at least one option.']);
+		expect(issuesOf(page2({ name: "w", type: "agreement", agreement: { title: "W", body: "", version: "1" } }))).toEqual(["Field 2.2 agreement text: Can't be blank."]);
+	});
+});

@@ -156,7 +156,7 @@ export function PhotoManager({ sectionId, photos, onChanged }: { sectionId: stri
 			{photos.length ? (
 				<ul className="space-y-2">
 					{photos.map((p, i) => (
-						<PhotoRow key={`${p.id}:${p.alt}`} photo={p} index={i} count={photos.length} onChanged={(m) => { setNote(m); onChanged(); }} />
+						<PhotoRow key={`${p.id}:${p.alt}`} photo={p} index={i} count={photos.length} onChanged={(m) => { setErrors([]); setNote(m); onChanged(); }} />
 					))}
 				</ul>
 			) : (

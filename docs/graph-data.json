@@ -362,6 +362,171 @@
       "created_at": "2026-12-25T18:45:12.155903-08:00",
       "updated_at": "2026-12-25T18:45:12.155903-08:00",
       "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":90}"
+    },
+    {
+      "id": 34,
+      "change_id": "90ccbd09-8a3e-4920-9cb1-3a18c62d5b2e",
+      "node_type": "action",
+      "title": "EPG-20: prepare 0.6.0; move entries that shipped in 0.5.0 under it",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:47:23.944976-08:00",
+      "updated_at": "2026-12-25T18:47:23.944976-08:00",
+      "metadata_json": "{\"branch\":\"EPG-20-release-0.6.0\",\"commit\":\"eb6b63e\",\"confidence\":95}"
+    },
+    {
+      "id": 35,
+      "change_id": "dff70e49-9a08-4d7b-bd4c-31e826922023",
+      "node_type": "outcome",
+      "title": "EPG-20: 488 tests, typecheck and smoke on the packed 0.6.0 tarball pass",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:47:23.967398-08:00",
+      "updated_at": "2026-12-25T18:47:23.967398-08:00",
+      "metadata_json": "{\"branch\":\"EPG-20-release-0.6.0\",\"confidence\":95}"
+    },
+    {
+      "id": 36,
+      "change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "node_type": "goal",
+      "title": "EPG-19: sandboxed build serves the guest routes from the shared handlers",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.687779-08:00",
+      "updated_at": "2026-12-25T18:50:32.687779-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":90}"
+    },
+    {
+      "id": 37,
+      "change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "node_type": "option",
+      "title": "sandbox/ private workspace package, thin entry over ../src handlers",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.745417-08:00",
+      "updated_at": "2026-12-25T18:50:32.745417-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":90}"
+    },
+    {
+      "id": 38,
+      "change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "node_type": "option",
+      "title": "Separate repo or copied handlers for the sandboxed build",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.821340-08:00",
+      "updated_at": "2026-12-25T18:50:32.821340-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":20}"
+    },
+    {
+      "id": 39,
+      "change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "node_type": "decision",
+      "title": "Workspace package; every route answers {ok,data|error}; unexpected errors are generic; siteGuests is a setting honored only for exactly true",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.872325-08:00",
+      "updated_at": "2026-12-25T18:50:32.872325-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":88}"
+    },
+    {
+      "id": 40,
+      "change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "node_type": "action",
+      "title": "EPG-19: sandbox/ package, wrapper, manifest, tests, CI job",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:56:11.659131-08:00",
+      "updated_at": "2026-12-25T18:56:11.659131-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"a4e2b78\",\"confidence\":90}"
+    },
+    {
+      "id": 41,
+      "change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "node_type": "outcome",
+      "title": "EPG-19: all six routes correct through the real sandbox runner and on a local EmDash site; max 21 bridge calls; 38 KB bundle; eight deliberate breaks caught",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:57:15.632248-08:00",
+      "updated_at": "2026-12-25T18:57:15.632248-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":92}"
+    },
+    {
+      "id": 42,
+      "change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "node_type": "decision",
+      "title": "EPG-19: cap sandboxed sites at 200 sections, 200 updates, 500 photos, 500 cards; refuse at creation, never truncate on read",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T19:00:33.646636-08:00",
+      "updated_at": "2026-12-25T19:00:33.646636-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"4268369\",\"confidence\":85}"
+    },
+    {
+      "id": 43,
+      "change_id": "552865b5-a28b-44e4-b797-14c7f0c7bd98",
+      "node_type": "revisit",
+      "title": "EPG-19: card cap is 200, not 500: attendees lists at most 200, so more would be hidden",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T19:04:31.178477-08:00",
+      "updated_at": "2026-12-25T19:04:31.178477-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"e977f47\",\"confidence\":95}"
+    },
+    {
+      "id": 44,
+      "change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "node_type": "goal",
+      "title": "EPG-21: fix four small admin problems found in the 0.6.0 check",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.502302-08:00",
+      "updated_at": "2026-12-25T21:05:27.502302-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90,\"prompt\":\"A small fix PR for admin problems 1 to 4 from your 0.6.0 check. For problem 4, don't guess at names from arbitrary fields: tell me your approach first if it changes what guests can see publicly.\"}"
+    },
+    {
+      "id": 45,
+      "change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "node_type": "option",
+      "title": "EPG-21: Who's coming falls back to the handle saved with the registration",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.519784-08:00",
+      "updated_at": "2026-12-25T21:05:27.519784-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
+    },
+    {
+      "id": 46,
+      "change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "node_type": "option",
+      "title": "EPG-21: Who's coming looks up Bluesky display names for every registrant",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.535873-08:00",
+      "updated_at": "2026-12-25T21:05:27.535873-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":40}"
+    },
+    {
+      "id": 47,
+      "change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "node_type": "decision",
+      "title": "EPG-21: use the saved verified handle; no network calls, no guessing from form fields, public list unchanged",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.552671-08:00",
+      "updated_at": "2026-12-25T21:05:27.552671-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
+    },
+    {
+      "id": 48,
+      "change_id": "cd9ea74f-ba26-49f0-8c2a-51ccaff7c3b2",
+      "node_type": "action",
+      "title": "EPG-21: name the field in validation messages, clear stale photo errors, show handles in Who's coming",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.569227-08:00",
+      "updated_at": "2026-12-25T21:05:27.569227-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -738,6 +903,182 @@
       "weight": 1.0,
       "rationale": "result",
       "created_at": "2026-12-25T14:37:01.913821-08:00"
+    },
+    {
+      "id": 35,
+      "from_node_id": 30,
+      "to_node_id": 32,
+      "from_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "to_change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Narrower prefix",
+      "created_at": "2026-12-25T18:47:23.975297-08:00"
+    },
+    {
+      "id": 36,
+      "from_node_id": 32,
+      "to_node_id": 33,
+      "from_change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "to_change_id": "00d7b350-f2c6-45b8-b61d-2ccf3ffc5ab1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Result",
+      "created_at": "2026-12-25T18:47:23.983400-08:00"
+    },
+    {
+      "id": 37,
+      "from_node_id": 34,
+      "to_node_id": 35,
+      "from_change_id": "90ccbd09-8a3e-4920-9cb1-3a18c62d5b2e",
+      "to_change_id": "dff70e49-9a08-4d7b-bd4c-31e826922023",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Result",
+      "created_at": "2026-12-25T18:47:23.991371-08:00"
+    },
+    {
+      "id": 38,
+      "from_node_id": 36,
+      "to_node_id": 37,
+      "from_change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "to_change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T18:56:11.665875-08:00"
+    },
+    {
+      "id": 39,
+      "from_node_id": 36,
+      "to_node_id": 38,
+      "from_change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "to_change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T18:56:11.672140-08:00"
+    },
+    {
+      "id": 40,
+      "from_node_id": 37,
+      "to_node_id": 39,
+      "from_change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "to_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "chosen",
+      "created_at": "2026-12-25T18:56:11.678454-08:00"
+    },
+    {
+      "id": 41,
+      "from_node_id": 38,
+      "to_node_id": 39,
+      "from_change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "to_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected",
+      "created_at": "2026-12-25T18:56:11.684535-08:00"
+    },
+    {
+      "id": 42,
+      "from_node_id": 39,
+      "to_node_id": 40,
+      "from_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "to_change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implements",
+      "created_at": "2026-12-25T18:56:11.690857-08:00"
+    },
+    {
+      "id": 43,
+      "from_node_id": 40,
+      "to_node_id": 41,
+      "from_change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "to_change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T18:57:15.639108-08:00"
+    },
+    {
+      "id": 44,
+      "from_node_id": 41,
+      "to_node_id": 42,
+      "from_change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "to_change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "found in code review",
+      "created_at": "2026-12-25T19:00:33.654896-08:00"
+    },
+    {
+      "id": 45,
+      "from_node_id": 42,
+      "to_node_id": 43,
+      "from_change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "to_change_id": "552865b5-a28b-44e4-b797-14c7f0c7bd98",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "corrects the card cap",
+      "created_at": "2026-12-25T19:04:31.185052-08:00"
+    },
+    {
+      "id": 46,
+      "from_node_id": 44,
+      "to_node_id": 45,
+      "from_change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "to_change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T21:05:27.576628-08:00"
+    },
+    {
+      "id": 47,
+      "from_node_id": 44,
+      "to_node_id": 46,
+      "from_change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "to_change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T21:05:27.582359-08:00"
+    },
+    {
+      "id": 48,
+      "from_node_id": 45,
+      "to_node_id": 47,
+      "from_change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "to_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "chosen",
+      "created_at": "2026-12-25T21:05:27.588067-08:00"
+    },
+    {
+      "id": 49,
+      "from_node_id": 46,
+      "to_node_id": 47,
+      "from_change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "to_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected: 20+ appview calls, too many for the sandbox",
+      "created_at": "2026-12-25T21:05:27.593620-08:00"
+    },
+    {
+      "id": 50,
+      "from_node_id": 47,
+      "to_node_id": 48,
+      "from_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "to_change_id": "cd9ea74f-ba26-49f0-8c2a-51ccaff7c3b2",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implementation",
+      "created_at": "2026-12-25T21:05:27.599080-08:00"
     }
   ]
 }

@@ -1,5 +1,37 @@
 [
   {
+    "hash": "e977f47912e60fa9f4d66e7cf0a51c150510dac1",
+    "short_hash": "e977f47",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T19:02:43-08:00",
+    "message": "fix(EPG-19): never return an error from the public route; cap cards at 200\n\nAnswers on the public route are cached for a minute, so a returned refusal\nwould be too. The card cap now matches the 200 people attendees lists. The\nchangelog entry waits until the sandboxed build is published.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 8
+  },
+  {
+    "hash": "4268369a9acc645f5558143d7b5262e3e064de17",
+    "short_hash": "4268369",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T19:00:28-08:00",
+    "message": "test(EPG-19): set size caps for sandboxed sites and test the routes at them\n\nEvery 100 rows costs one of the 30 calls Cloudflare allows a request, so a\nlarge enough site would break the sections page for every guest. The spec now\ncaps sections, updates, photos and cards, to be enforced where they're created.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 4
+  },
+  {
+    "hash": "a4e2b784d3720c855b100157f9ab05e9532a8f6d",
+    "short_hash": "a4e2b78",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T18:56:08-08:00",
+    "message": "feat(EPG-19): sandboxed build with the guest routes\n\nsandbox/ is a private workspace package that runs the shared route handlers\nin EmDash's plugin sandbox: me, register, decline, waitlist/join, sections\nand attendees. Refusals come back as data, because a sandboxed route can't set\na status. The npm package is unchanged and nothing is published.\n\nThe design spec also gains the approved safeguards for importing photos.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 21
+  },
+  {
+    "hash": "eb6b63eafed68cedb53128ace61e7768ed4560cf",
+    "short_hash": "eb6b63e",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T18:47:20-08:00",
+    "message": "chore(EPG-20): release 0.6.0\n\nBumps the version and files the changelog: entries that already shipped in\n0.5.0 move under it, checked against the published package, and its date\nbecomes the npm publish date.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
     "hash": "f383b5d68e2c2a1f23ba21e1e472b2fea3ad3657",
     "short_hash": "f383b5d",
     "author": "Bryan Guffey",

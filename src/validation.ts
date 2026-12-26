@@ -38,10 +38,13 @@ const atMost = (max: number) =>
 /** Text of up to `max` characters, counted by code point. Use this for every text limit, never `v.maxLength`. */
 export const maxText = (max: number) => v.pipe(v.string(), atMost(max));
 
-export const text = (min: number, max: number) => v.pipe(v.string(), v.minLength(min), atMost(max));
+const atLeast = (min: number) =>
+	v.minLength<string, number, string>(min, min === 1 ? "Can't be blank." : `Use at least ${min} characters.`);
+
+export const text = (min: number, max: number) => v.pipe(v.string(), atLeast(min), atMost(max));
 
 /** Trimmed text; the limits apply after trimming. */
-export const trimmed = (min: number, max: number) => v.pipe(v.string(), v.trim(), v.minLength(min), atMost(max));
+export const trimmed = (min: number, max: number) => v.pipe(v.string(), v.trim(), atLeast(min), atMost(max));
 
 export const integer = v.pipe(v.number(), v.safeInteger());
 

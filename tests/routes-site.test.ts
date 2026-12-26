@@ -221,7 +221,7 @@ describe("who's coming", () => {
 		const s = setup();
 		await seed(s);
 		await confirm(s);
-		expect((await s.site.featuredList(s.ctx({}, ADMIN))).attendees).toEqual([{ did: ALICE, name: "Alice", shown: false, blurb: "" }]);
+		expect((await s.site.featuredList(s.ctx({}, ADMIN))).attendees).toEqual([{ did: ALICE, name: "Alice", handle: "alice.test", shown: false, blurb: "" }]);
 		await s.site.featuredSet(s.ctx({ did: ALICE, shown: true, blurb: "Builds feeds" }, ADMIN));
 		await expect(s.site.featuredSet(s.ctx({ did: BOB, shown: true }, ADMIN))).rejects.toMatchObject({ status: 400 });
 

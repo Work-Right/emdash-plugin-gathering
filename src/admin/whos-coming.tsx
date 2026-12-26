@@ -9,6 +9,7 @@ import { EmptyState, ErrorBanner, Loading, MoveButtons, PageHeader, RequireRole,
 interface Attendee {
 	did: string;
 	name: string | null;
+	handle: string | null;
 	shown: boolean;
 	blurb: string;
 }
@@ -20,7 +21,7 @@ function Row({ a, max, index, shownCount, onChanged, onError }: { a: Attendee; m
 	const [blurb, setBlurb] = React.useState(a.blurb);
 	// Follow the saved blurb when it changes, but keep unsaved typing across other updates.
 	React.useEffect(() => setBlurb(a.blurb), [a.blurb]);
-	const who = a.name ?? a.did;
+	const who = a.name ?? a.handle ?? a.did;
 	const length = blurbLength(blurb);
 	const save = async (patch: { shown?: boolean; blurb?: string }, done: string) => {
 		try {
@@ -35,7 +36,8 @@ function Row({ a, max, index, shownCount, onChanged, onError }: { a: Attendee; m
 			<div className="min-w-0 flex-1 space-y-2">
 				<div>
 					<div className="font-medium">{who}</div>
-					{a.name ? <div className="text-kumo-subtle font-mono text-xs">{a.did}</div> : null}
+					{a.name && a.handle ? <div className="text-kumo-subtle text-sm">{a.handle}</div> : null}
+					{who !== a.did ? <div className="text-kumo-subtle font-mono text-xs">{a.did}</div> : null}
 				</div>
 				<Checkbox label={`Show ${who} on the site`} checked={a.shown} onCheckedChange={(shown) => void save({ shown }, shown ? `${who} is on the site.` : `${who} is hidden.`)} />
 				<div className="flex items-end gap-2">

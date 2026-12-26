@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, call, downloadResponse, get, rawFetch } from "../../src/admin/api.js";
+import { ApiError, call, downloadResponse, get, messageOf, rawFetch } from "../../src/admin/api.js";
 import { RequireRole } from "../../src/admin/ui.js";
 import { fail, stubApi } from "./harness.js";
 
@@ -25,6 +25,23 @@ describe("api helpers", () => {
 		const err = await call("forms/save", {}).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err).toMatchObject({ status: 409, message: "This form changed since you opened it.", details: { hint: "x" } });
+	});
+
+	it("messageOf names the fields a route refused, in the page's words", () => {
+		const refused = (details: Record<string, unknown>) => new ApiError(400, "Invalid request body", details);
+		const one = { _errors: ["Too long."] };
+		expect(messageOf(refused({ _errors: [], subject: one }))).toBe("Subject: Too long.");
+		expect(messageOf(refused({ _errors: [], body: one }), undefined, { body: "Message" })).toBe("Message: Too long.");
+		expect(messageOf(refused({ _errors: [], entries: { _errors: [], 2: one } }))).toBe("Entries 3: Too long.");
+		expect(messageOf(refused({ _errors: ["Expected an object."] }))).toBe("Expected an object.");
+		expect(messageOf(refused({ _errors: [], a: one, b: one, c: one, d: one, e: one }))).toBe("A: Too long. B: Too long. C: Too long. And 2 more.");
+	});
+
+	it("messageOf keeps the server's message when there are no field errors", () => {
+		for (const details of [undefined, { hint: "x" }, { _errors: [] }, { issues: [{ message: "y" }] }]) {
+			expect(messageOf(new ApiError(409, "Already changed.", details))).toBe("Already changed.");
+		}
+		expect(messageOf("nope", "Fallback.")).toBe("Fallback.");
 	});
 
 	it("rawFetch returns the response for raw routes and throws on errors", async () => {

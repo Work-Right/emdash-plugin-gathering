@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Admin pages say which field is wrong and why. A blank form name, label or option now reads "Field 1.2 label: Can't be blank." instead of "Invalid length: Expected >=1 but received 0", and an overlong broadcast subject no longer shows only "Invalid request body" (EPG-21).
+- A rejected photo's error goes away once a later photo action succeeds (EPG-21).
+- Who's coming shows a registrant's Bluesky handle when the form has no `name` answer, instead of only their DID. The public list is unchanged (EPG-21).
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
