@@ -1,20 +1,22 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
-import { isoDateTime, looseObject, maxText, object, parseInput, record, text, trimmed } from "../src/validation.js";
+import { isoDateTime, maxText, object, parseInput, record, strictObject, text, trimmed } from "../src/validation.js";
 
 const ok = (schema: v.GenericSchema, input: unknown) => v.safeParse(schema, input).success;
 
 describe("object helpers", () => {
 	it("refuse arrays and null, which valibot's own object and record would let through or drop", () => {
-		for (const schema of [object({}), looseObject({}), record]) {
+		for (const schema of [object({}), strictObject({}), record]) {
 			expect(ok(schema, {})).toBe(true);
 			for (const bad of [[], ["a"], null, undefined, "x", 1]) expect(ok(schema, bad), JSON.stringify(bad)).toBe(false);
 		}
 	});
-	it("object drops unknown keys; looseObject and record keep every key", () => {
+	it("object drops unknown keys, strictObject refuses them, and record keeps every key", () => {
 		expect(v.parse(object({ a: v.string() }), { a: "x", b: 1 })).toEqual({ a: "x" });
-		expect(v.parse(looseObject({}), { b: 1 })).toEqual({ b: 1 });
+		expect(v.parse(strictObject({ a: v.string() }), { a: "x" })).toEqual({ a: "x" });
+		const refused = v.safeParse(strictObject({ a: v.string() }), { a: "x", constructor: 1 });
+		expect(refused.issues?.map((i) => [v.getDotPath(i), i.message])).toEqual([["constructor", "There's no “constructor” setting."]]);
 		// "constructor" is a legal form field name.
 		expect(Object.keys(v.parse(record, { constructor: "x", a: 1 }))).toEqual(["constructor", "a"]);
 		expect(Object.keys(v.parse(record, JSON.parse('{"__proto__":{"admin":true},"a":1}')))).toEqual(["a"]);

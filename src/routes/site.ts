@@ -135,22 +135,20 @@ const ATTENDEES_MAX = 200;
 const notFound = () => pluginResponse({ status: 404, body: { kind: "text", value: "Not found" } });
 
 /**
- * Site content routes. `bucket` resolves the private photo bucket per
- * request, or null when the site hasn't set one up. `now` is injectable for
- * tests.
+ * `bucket` resolves the private photo bucket per request, or null when the
+ * site hasn't set one up. `now` is injectable for tests.
  */
-export function createSiteHandlers(
-	opts: { now?: () => Date; bucket: () => Promise<PhotoBucket | null>; siteGuests?: boolean },
-) {
-	const now = () => (opts.now ?? (() => new Date()))().toISOString();
-	const siteGuests = opts.siteGuests ?? false;
-	const getBucket = opts.bucket;
+interface SiteOptions {
+	now?: () => Date;
+	bucket: (ctx: RouteContext) => Promise<PhotoBucket | null>;
+	siteGuests?: boolean;
+}
+const clock = (opts: SiteOptions) => () => (opts.now ?? (() => new Date()))().toISOString();
 
-	async function requireBucket(): Promise<PhotoBucket> {
-		const bucket = await getBucket();
-		if (!bucket) throw new GatheringError("NOT_CONFIGURED", "Photo storage isn't set up yet.", 503);
-		return bucket;
-	}
+/** What the site calls for its visitors. Apart from the rest because it's all the sandboxed build uses: its admin pages call the shared modules. */
+export function createSiteVisitorHandlers(opts: SiteOptions) {
+	const now = clock(opts);
+	const siteGuests = opts.siteGuests ?? false;
 
 	return {
 		/** Visitor: the invited view of the site. Public visitors get nothing (the public site is EmDash content). */
@@ -166,7 +164,7 @@ export function createSiteHandlers(
 				sections: sections.map((s) => ({
 					...sectionView(s),
 					photos: (photos.get(s.id) ?? [])
-						.filter((p) => canSeePhoto(tier, s.section.visibility, p.photo.alt))
+						.filter((p) => canSeePhoto(tier, s.section.visibility, p.photo))
 						.map(photoView),
 				})),
 				updates: updates.map(sectionView),
@@ -186,7 +184,7 @@ export function createSiteHandlers(
 			// Visibility first: a photo the viewer can't see is a 404 in every state.
 			const photo = await photoForViewer(collections(ctx), input.id, await siteTier(ctx, siteGuests));
 			if (!photo) return notFound();
-			const bucket = await getBucket();
+			const bucket = await opts.bucket(ctx);
 			if (!bucket) return pluginResponse({ status: 503, body: { kind: "text", value: "Photo storage isn't set up yet." } });
 			const object = await bucket.get(input.id);
 			if (!object) return notFound();
@@ -201,6 +199,45 @@ export function createSiteHandlers(
 			});
 		},
 
+		/**
+		 * Public: who's coming. Only curated, still-confirmed people with an
+		 * appview-verified profile, and only their profile and blurb.
+		 */
+		async attendees(ctx: RouteContext) {
+			const rows = (await shownAttendees(collections(ctx))).slice(0, ATTENDEES_MAX);
+			const at = Date.parse(now());
+			const age = (t: number) => at - t;
+			const cached = await ctx.kv.get<ProfilesCache>(PROFILES_CACHE_KEY);
+			const fresh = cached && age(cached.at) >= 0 && age(cached.at) < ATTENDEES_CACHE_MS ? cached : null;
+			const profiles = { ...(fresh?.profiles ?? {}) };
+			// Misses (no verified handle, or the appview was down) are remembered briefly,
+			// so anonymous traffic can't make every request call the appview.
+			const misses = Object.fromEntries(
+				Object.entries(fresh?.misses ?? {}).filter(([, t]) => age(t) >= 0 && age(t) < MISS_CACHE_MS),
+			);
+			const lookup = rows.map((r) => r.did).filter((d) => !(d in profiles) && !(d in misses));
+			if (lookup.length) {
+				const found = await profilesFor(ctx.http, lookup);
+				Object.assign(profiles, found);
+				for (const d of lookup) if (!(d in found)) misses[d] = at;
+				await ctx.kv.set(PROFILES_CACHE_KEY, { at: fresh?.at ?? at, profiles, misses } satisfies ProfilesCache);
+			}
+			return { attendees: hydrateAttendees(rows, profiles) };
+		},
+	};
+}
+
+/** Organizers' site content routes. */
+export function createSiteOrganizerHandlers(opts: SiteOptions) {
+	const now = clock(opts);
+
+	async function requireBucket(ctx: RouteContext): Promise<PhotoBucket> {
+		const bucket = await opts.bucket(ctx);
+		if (!bucket) throw new GatheringError("NOT_CONFIGURED", "Photo storage isn't set up yet.", 503);
+		return bucket;
+	}
+
+	return {
 		/** Editor: every section and update, hidden ones included, with revisions and every photo. */
 		async sectionsList(ctx: RouteContext) {
 			const c = collections(ctx);
@@ -262,7 +299,7 @@ export function createSiteHandlers(
 			// Tombstones first, so re-running the buildtreat import can't bring these back
 			// even if the delete half-succeeds.
 			if (await c.sections.exists(input.id)) await addTombstones(ctx.kv, [input.id, ...photoIds]);
-			const result = await deleteSection(c, await getBucket(), input.id);
+			const result = await deleteSection(c, await opts.bucket(ctx), input.id);
 			if (result === "has-photos") {
 				throw new GatheringError("NOT_CONFIGURED", "Photo storage is unavailable, so a section with photos can't be deleted yet.", 503);
 			}
@@ -278,7 +315,7 @@ export function createSiteHandlers(
 			const sectionId = new URL(ctx.request.url).searchParams.get("sectionId");
 			if (!sectionId) throw GatheringError.badRequest("Say which section the photo is for (?sectionId=).");
 			if (!(ctx.input instanceof Uint8Array)) throw GatheringError.badRequest("Send the photo as the request body.");
-			const bucket = await requireBucket();
+			const bucket = await requireBucket(ctx);
 			const prepared = preparePhoto(ctx.input);
 			if (!prepared.ok) throw GatheringError.badRequest(prepared.error);
 			const photoId = await addPhoto(collections(ctx), bucket, sectionId, prepared, now());
@@ -298,7 +335,7 @@ export function createSiteHandlers(
 
 		async photosDelete(ctx: RouteContext) {
 			const input = parseInput(siteInputs.photosDelete, ctx.input);
-			const bucket = await requireBucket();
+			const bucket = await requireBucket(ctx);
 			const photos = collections(ctx).photos;
 			if (await photos.exists(input.id)) await addTombstones(ctx.kv, [input.id]);
 			if (!(await deletePhoto(photos, bucket, input.id))) throw GatheringError.notFound("Photo not found.");
@@ -325,31 +362,8 @@ export function createSiteHandlers(
 			const input = parseInput(siteInputs.featuredMove, ctx.input);
 			return { moved: await moveFeatured(collections(ctx), input.did, input.direction) };
 		},
-
-		/**
-		 * Public: who's coming. Only curated, still-confirmed people with an
-		 * appview-verified profile, and only their profile and blurb.
-		 */
-		async attendees(ctx: RouteContext) {
-			const rows = (await shownAttendees(collections(ctx))).slice(0, ATTENDEES_MAX);
-			const at = Date.parse(now());
-			const age = (t: number) => at - t;
-			const cached = await ctx.kv.get<ProfilesCache>(PROFILES_CACHE_KEY);
-			const fresh = cached && age(cached.at) >= 0 && age(cached.at) < ATTENDEES_CACHE_MS ? cached : null;
-			const profiles = { ...(fresh?.profiles ?? {}) };
-			// Misses (no verified handle, or the appview was down) are remembered briefly,
-			// so anonymous traffic can't make every request call the appview.
-			const misses = Object.fromEntries(
-				Object.entries(fresh?.misses ?? {}).filter(([, t]) => age(t) >= 0 && age(t) < MISS_CACHE_MS),
-			);
-			const lookup = rows.map((r) => r.did).filter((d) => !(d in profiles) && !(d in misses));
-			if (lookup.length) {
-				const found = await profilesFor(ctx.http, lookup);
-				Object.assign(profiles, found);
-				for (const d of lookup) if (!(d in found)) misses[d] = at;
-				await ctx.kv.set(PROFILES_CACHE_KEY, { at: fresh?.at ?? at, profiles, misses } satisfies ProfilesCache);
-			}
-			return { attendees: hydrateAttendees(rows, profiles) };
-		},
 	};
 }
+
+/** Every site content route. */
+export const createSiteHandlers = (opts: SiteOptions) => ({ ...createSiteVisitorHandlers(opts), ...createSiteOrganizerHandlers(opts) });

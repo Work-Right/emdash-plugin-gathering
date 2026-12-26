@@ -8,8 +8,8 @@ import type { FormField as Question } from "../../../src/forms/types.js";
 import { editRegistration } from "../../../src/registrations.js";
 import type { Registration, StoredForm } from "../../../src/storage.js";
 import { integer, object } from "../../../src/validation.js";
-import { actions, banner, type Block, button, countNodes, type FormField, header, jsonBytes, note, numberField, selectField, textField, toggleField } from "./blocks.js";
-import { ADMIN, type Admin, go, type Page, pager, ROWS, type Values, type View } from "./page.js";
+import { actions, banner, type Block, button, col, countNodes, type FormField, header, jsonBytes, note, numberField, selectField, slot, table, textField, toggleField } from "./blocks.js";
+import { type Admin, ADMIN, formBlock, go, type Page, pager, ROWS, type Values, type View } from "./page.js";
 
 const text = v.optional(v.string());
 const state = object({
@@ -159,13 +159,8 @@ async function editor(admin: Admin, view: View<State>): Promise<Block[]> {
 		...(count > 1 ? [note(`Part ${index + 1} of ${count}. Save each part before moving to another.`)] : []),
 		...(allFields(form).some((q) => q.condition) ? [note("Answers to questions this guest wouldn't be shown are dropped when you save.")] : []),
 		...(stale ? [banner("These answers or the form have changed since you opened them.", undefined, "alert"), actions(go(view, "Load the latest version", rest))] : []),
-		{
-			type: "form",
-			block_id: view.formId("answers", { ...rest, seen: now }),
-			// EmDash keeps what was typed in a refused form, except that checkboxes go back to their first value on screen.
-			fields: questions.map((q) => answerField(q, typed && q.type === "checkbox-group" ? typed[key(q)] : registration.answers[q.name])),
-			submit: { label: "Save answers", action_id: "save" },
-		},
+		formBlock(view, "save", "Save answers", // EmDash keeps what was typed in a refused form, except that checkboxes go back to their first value on screen.
+questions.map((q) => answerField(q, typed && q.type === "checkbox-group" ? typed[key(q)] : registration.answers[q.name])), { ...rest, seen: now }),
 		...(count > 1 ? [actions(...(index > 0 ? [turn("Previous part", index - 1)] : []), ...(index < count - 1 ? [turn("Next part", index + 1)] : []))] : []),
 	];
 }
@@ -224,12 +219,7 @@ async function csv(admin: Admin, view: View<State>): Promise<Block[]> {
 			`EmDash can't download files from this page yet. Copy the text below into a file ending in .csv.${next || cursor ? " It comes in parts: paste each one straight after the last." : ""}`,
 		),
 		...(tooLong ? [banner(`${who(tooLong)} isn't in this part.`, "Their answers are too long to show here. Open their registration to read them.", "alert")] : []),
-		{
-			type: "form",
-			block_id: view.formId("csv"),
-			fields: [textField("csv", "CSV", box, true)],
-			submit: { label: "Done", action_id: "csvDone" },
-		},
+		formBlock(view, "csvDone", "Done", [textField("csv", "CSV", box, true)]),
 		...(next ? [actions(go(view, "Next part", { ...view.state, csv: next, seen }, "primary"))] : []),
 	];
 }
@@ -276,25 +266,23 @@ async function registrations(admin: Admin, view: View<State>): Promise<Block[]> 
 					]
 				: []),
 		),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No one has registered yet.",
-			columns: [
-				{ key: "who", label: "Who" },
-				{ key: "status", label: "Status", format: "badge" },
-				{ key: "agreed", label: "Agreed", format: "relative_time" },
-				{ key: "updated", label: "Updated", format: "relative_time" },
-				{ key: "edit", label: "", format: "element" },
+		table(
+			"No one has registered yet.",
+			[
+				col("who", "Who"),
+				col("status", "Status", "badge"),
+				col("agreed", "Agreed", "relative_time"),
+				col("updated", "Updated", "relative_time"),
+				slot("edit"),
 			],
-			rows: page.items.map(({ data }) => ({
+			page.items.map(({ data }) => ({
 				who: who(data),
 				status: statusLabel(data),
 				agreed: data.agreedAt ?? "",
 				updated: data.updatedAt,
 				edit: button("edit", "Edit", view.value(data.did, here)),
 			})),
-		},
+		),
 		...pager({ ...view, state: here }, page),
 	];
 }

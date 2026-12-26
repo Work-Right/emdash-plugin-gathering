@@ -7,7 +7,7 @@ import { buildPeople, type Person, type Recipient } from "../../src/broadcasts/a
 import { claimRun, createBroadcast, giveUpAfterAttempts, type LedgerCollections, releaseRun, rowId, settled } from "../../src/broadcasts/ledger.js";
 import { GatheringError } from "../../src/errors.js";
 import { getActiveForm } from "../../src/forms/store.js";
-import { createDmSession, type DmConfig, type DmSession, resolveHandle, sendDm } from "../../src/messaging/bsky-dm.js";
+import { createDmSession, type DmConfig, resolveHandle, sendDm } from "../../src/messaging/bsky-dm.js";
 import { broadcastHtml } from "../../src/messaging/email-html.js";
 import { sendEmail } from "../../src/messaging/email.js";
 import type { SendResult } from "../../src/messaging/result.js";

@@ -149,6 +149,8 @@ export interface Photo {
 	contentType: "image/jpeg" | "image/png" | "image/webp";
 	position: number;
 	createdAt: string;
+	/** Sandboxed build only: copied from the Media Library, whose original isn't confirmed deleted yet. Guests don't see it. */
+	pending?: boolean;
 }
 
 /** Who's coming: one curated card per confirmed registrant, keyed by DID. */

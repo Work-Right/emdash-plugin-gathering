@@ -1,8 +1,8 @@
-import type { ActionElement, Block, BlockResponse, ButtonElement, FormField } from "@emdash-cms/blocks/server";
+import type { ActionElement, Block, BlockResponse, ButtonElement, FormField, MenuElement, TableBlock, TableColumn } from "@emdash-cms/blocks/server";
 
 /** Block Kit builders. EmDash's own live in a package too big to bundle, so only its types are used. */
 
-export type { ActionElement, Block, BlockResponse, FormField };
+export type { ActionElement, Block, BlockResponse, FormField, MenuElement };
 export type Option = { label: string; value: string };
 
 export const header = (text: string): Block => ({ type: "header", text });
@@ -28,6 +28,11 @@ export const button = (action_id: string, label: string, value: string, more: Pi
 	value,
 	...more,
 });
+
+export const col = (key: string, label: string, format?: TableColumn["format"]): TableColumn => ({ key, label, ...(format ? { format } : {}) });
+/** A column of buttons. */
+export const slot = (key: string) => col(key, "", "element");
+export const table = (empty_text: string, columns: TableColumn[], rows: TableBlock["rows"]): Block => ({ type: "table", page_action_id: "go", empty_text, columns, rows });
 
 /** A question before something that can't be undone from here. */
 export const confirm = (title: string, text: string, yes: string, danger = true): Pick<ButtonElement, "confirm"> => ({

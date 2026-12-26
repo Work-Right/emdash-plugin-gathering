@@ -53,6 +53,17 @@ describe("sandboxRoute", () => {
 		await expect(sandboxRoute(() => refuse, { public: true })(route, ctx)).rejects.toThrow(/^Something went wrong/);
 	});
 
+	it("answers a raw route's errors with a status, and logs only the unexpected ones", async () => {
+		const { ctx, route, error } = setup();
+		const fail = (e: Error) => sandboxRoute(() => async () => Promise.reject(e), { raw: true })(route, ctx);
+		expect(await fail(GatheringError.notFound("No photo."))).toMatchObject({ status: 404, body: { value: "No photo." } });
+		expect(error).not.toHaveBeenCalled();
+		const res = await fail(new Error("secret detail"));
+		expect(res).toMatchObject({ status: 500, body: { value: "Something went wrong. Try again." } });
+		expect(JSON.stringify(res)).not.toContain("secret");
+		expect(error).toHaveBeenCalledTimes(1);
+	});
+
 	it("takes the user from the host, never from the request", async () => {
 		const { ctx, route } = setup({ input: { user: { id: "evil" }, did: "did:plc:evil", kv: "evil" } });
 		const seen = vi.fn(async (_: RouteContext) => null);

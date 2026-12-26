@@ -17,6 +17,7 @@ authorizes that specific one.
 | 4 | Sandboxed routes can't return an expected error with an HTTP status | Errors returned as data with status 200. A thrown error always arrives as 400 `ROUTE_ERROR` (confirmed in the spike) | None found | Feature plan |
 | 5 | Plugins can't see a user's linked atproto DID | Parse the synthetic email (`src/identity.ts`) | None found; tracked as EPG-4 | Ideas Discussion. It exposes identity data, so expect an RFC. |
 | 6 | Plugin pages are listed for roles that can't open them | `RequireRole` on each page | [#3034](https://github.com/emdash-cms/emdash/discussions/3034); the [custom-roles RFC](https://github.com/emdash-cms/emdash/blob/main/proposals/custom-roles.md), accepted, covers it | Nothing to propose. The field's shape is still open in #3034. |
+| 7 | `media.delete` answers `true` for a sandboxed plugin even when removing the stored file failed (it's only logged), and `/_emdash/api/media/file/<key>` then still serves it to anyone. The plugin never sees that key or link, so it can't check | Confirm that the library entry is gone, and tell organizers to open the original's link after an import | Not searched yet | Report the failure to the caller. Could be a direct bug fix; Bryan decides. |
 
 **Possible bug, direct PR allowed.** A one-shot `cron` task that reschedules
 itself under its own name from its handler is deleted when the handler

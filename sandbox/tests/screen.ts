@@ -3,7 +3,9 @@ import type { PluginContext, SandboxedRouteContext } from "emdash/plugin";
 import { expect } from "vitest";
 
 import { fakeCtx, fakeKv, fakeStorage } from "../../tests/fixtures.js";
+import { createFakeCollection } from "../../tests/fake-storage.js";
 import { adminRoute, PAGES } from "../src/admin/route.js";
+import type { PhotoChunk } from "../src/photo-store.js";
 import { collectionName } from "../src/route.js";
 
 /** The admin route called the way EmDash calls it, with every answer put through EmDash's own validator. */
@@ -11,9 +13,36 @@ import { collectionName } from "../src/route.js";
 /** Cloudflare allows 30 calls out of the sandbox per request. */
 export const MAX_CALLS = 25;
 
+/** EmDash's Media Library. */
+class Library {
+	files = new Map<string, { item: any; bytes: Uint8Array }>();
+	add(id: string, bytes: Uint8Array, over: object = {}) {
+		const item = { id, filename: `${id}.png`, mimeType: "image/png", size: bytes.length, createdAt: "2026-01-01T00:00:00.000Z", alt: null, ...over };
+		// The signed-in link EmDash gives plugins. It never shows a plugin a file's public link.
+		this.files.set(id, { bytes, item: { url: `/_emdash/api/media/asset/${id}/${item.filename}`, ...item } });
+	}
+	media = {
+		get: async (id: string) => this.files.get(id)?.item ?? null,
+		list: async ({ limit, mimeType, cursor }: { limit: number; mimeType: string; cursor?: string }) => {
+			const all = [...this.files.values()].map((f) => f.item).filter((i) => i.mimeType.startsWith(mimeType));
+			const from = Number(cursor ?? 0);
+			const hasMore = all.length > from + limit;
+			return { items: all.slice(from, from + limit), hasMore, ...(hasMore ? { cursor: String(from + limit) } : {}) };
+		},
+		readBytes: async (id: string, { maxBytes }: { maxBytes: number }) => {
+			const file = this.files.get(id);
+			if (!file) throw new Error("Media item is not ready or does not exist");
+			if (file.bytes.length > maxBytes) throw new Error("too big");
+			return { bytes: file.bytes.slice(), filename: file.item.filename, mimeType: file.item.mimeType, size: file.bytes.length };
+		},
+		delete: async (id: string) => this.files.delete(id),
+	};
+}
+
 /** What one test runs against. Nothing here can reach a real mail server or Bluesky. */
 class World {
-	storage = fakeStorage();
+	storage = { ...fakeStorage(), photoChunks: createFakeCollection<PhotoChunk>() };
+	library = new Library();
 	kv = fakeKv();
 	/** Calls out of the sandbox made by the last request. */
 	made: string[] = [];
@@ -30,6 +59,7 @@ class World {
 		return {
 			...(fakeCtx({ storage, kv, settings, handles, email, fetch: async (url, init) => (this.fetch ? this.fetch(url, init) : Promise.reject(new Error(`unexpected fetch ${url}`))) }) as object),
 			log: { error: async (...args: unknown[]) => void this.logged.push(args) },
+			media: this.library.media,
 			cron: { schedule: async (name: string, opts: { schedule: string; data: unknown }) => void this.tasks.set(name, { at: opts.schedule, data: structuredClone(opts.data) }) },
 		};
 	}
@@ -53,7 +83,7 @@ export function counting(base: Record<string, any>, made: string[], around: (cal
 	return {
 		...base,
 		storage: Object.fromEntries(Object.entries(base.storage as Record<string, object>).map(([key, c]) => [collectionName(key), counted(key, c)])),
-		...Object.fromEntries(["kv", "settings", "http", "log", "email", "cron"].map((key) => [key, counted(key, base[key])])),
+		...Object.fromEntries(["kv", "settings", "http", "log", "email", "cron", "media"].filter((key) => base[key]).map((key) => [key, counted(key, base[key])])),
 	};
 }
 

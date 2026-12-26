@@ -2,6 +2,7 @@ import type { StorageCollection } from "emdash";
 
 import type { AppviewProfile } from "../appview.js";
 import { type Featured, queryAll, type Registration } from "../storage.js";
+import { swapPositions } from "./order.js";
 
 /**
  * Who's coming (ported from buildtreat's site/featured.ts): organizer-
@@ -101,9 +102,8 @@ export async function shownAttendees(c: FeaturedCollections): Promise<Array<{ di
 }
 
 /**
- * Swap with the neighbour in the public list, then renumber every shown
- * card 1..n (including ones whose registrant declined since), so a card
- * that comes back never ties with another.
+ * Swap with the neighbour in the public list. Cards whose registrant
+ * declined since keep their place, so one that comes back never ties with another.
  */
 export async function moveFeatured(c: FeaturedCollections, did: string, direction: "up" | "down"): Promise<boolean> {
 	const list = await shownAttendees(c);
@@ -113,9 +113,9 @@ export async function moveFeatured(c: FeaturedCollections, did: string, directio
 	const all = await queryAll(c.featured, { where: { shown: true }, orderBy: { position: "asc" } });
 	const ia = all.findIndex((r) => r.id === list[i]!.did);
 	const ja = all.findIndex((r) => r.id === list[j]!.did);
-	[all[ia], all[ja]] = [all[ja]!, all[ia]!];
-	for (const [idx, row] of all.entries()) {
-		if (row.data.position !== idx + 1) await c.featured.updateIf(row.id, { where: {}, set: { position: idx + 1 } });
+	if (ia < 0 || ja < 0) return false;
+	for (const { index, position } of swapPositions(all.map((r) => r.data.position), ia, ja)) {
+		await c.featured.updateIf(all[index]!.id, { where: {}, set: { position } });
 	}
 	return true;
 }

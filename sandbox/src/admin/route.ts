@@ -6,10 +6,12 @@ import { object, record } from "../../../src/validation.js";
 import { sandboxStorage } from "../route.js";
 import { actionName, banner, type Block, type BlockResponse, fits } from "./blocks.js";
 import { broadcastsPage } from "./broadcasts.js";
+import { contentPage } from "./content.js";
 import { formPage } from "./form.js";
 import { invitesPage } from "./invites.js";
 import { ADMIN, type Admin, GO, type Outcome, type Page, type Values, type View } from "./page.js";
 import { registrationsPage, registrationsWidget } from "./registrations.js";
+import { whosComingPage } from "./whos-coming.js";
 
 /** Every admin page and widget, by the name EmDash sends. */
 export const PAGES: Record<string, Page<any>> = {
@@ -17,6 +19,8 @@ export const PAGES: Record<string, Page<any>> = {
 	"/registrations": registrationsPage,
 	"/form": formPage,
 	"/broadcasts": broadcastsPage,
+	"/content": contentPage,
+	"/whos-coming": whosComingPage,
 	"widget:registrations": registrationsWidget,
 };
 
@@ -69,7 +73,7 @@ export async function adminRoute(route: SandboxedRouteContext, ctx: PluginContex
 
 	const shared = { ...ctx, storage: sandboxStorage(ctx.storage) } as unknown as Admin["ctx"];
 	const admin: Admin = {
-		storage: shared.storage,
+		storage: shared.storage as unknown as Admin["storage"],
 		kv: ctx.kv as unknown as Admin["kv"],
 		now: new Date().toISOString(),
 		user: route.user!.id,

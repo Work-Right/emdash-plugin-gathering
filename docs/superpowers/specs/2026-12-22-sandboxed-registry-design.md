@@ -89,11 +89,18 @@ Import:
    media picker.
 2. The plugin reads the bytes (`media:bytes:read`) and runs the existing
    `preparePhoto`: type from the signature, metadata stripped, size read from
-   the stripped bytes.
-3. It writes the bytes as base64 chunks under 1 MB each, then the photo row,
-   then checks they read back.
-4. Only then does it delete the original (`media:write`), and confirms the
-   delete.
+   the stripped bytes. The EXIF orientation is put back on its own, because no
+   browser turns the pixels first as in native.
+3. It writes the bytes as base64 chunks under 1 MB each, checks they read back,
+   then writes the photo row, marked `pending` so nobody sees it. Bytes left
+   without a row by a run that died are found through the import's record.
+4. Only then does it delete the original (`media:write`), confirms the
+   delete, and clears `pending`.
+
+What "confirms" means (found while building it, EPG-24): the library no longer
+has the entry. If EmDash then fails to remove the stored file, it logs that and
+still answers `true`, and a plugin is never given the public link to check. The
+import page says so and tells the organizer how to check the link by hand.
 
 An import can stop halfway, or the delete can fail, and either would leave a
 private photo's original public. Safeguards (approved by Bryan, 2026-12-25):

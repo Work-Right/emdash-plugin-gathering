@@ -692,6 +692,61 @@
       "created_at": "2026-12-25T22:11:41.339343-08:00",
       "updated_at": "2026-12-25T22:11:41.339343-08:00",
       "metadata_json": "{\"branch\":\"EPG-23-sandboxed-broadcasts\",\"commit\":\"aba96a9\",\"confidence\":92}"
+    },
+    {
+      "id": 64,
+      "change_id": "39e47dda-7706-4adf-96ba-34d29791bc72",
+      "node_type": "outcome",
+      "title": "EPG-23: three code reviews fixed (18 findings, one security); 510 native and 114 sandbox tests",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:34:37.334674-08:00",
+      "updated_at": "2026-12-25T22:34:37.334674-08:00",
+      "metadata_json": "{\"branch\":\"EPG-23-sandboxed-broadcasts\",\"commit\":\"a55c7d0\",\"confidence\":92}"
+    },
+    {
+      "id": 65,
+      "change_id": "41417f45-2b48-4aae-8df6-957d90b43e52",
+      "node_type": "goal",
+      "title": "EPG-24: sandboxed build step 6: content, photos and who's coming admin pages, with the approved photo-import safeguards and size caps, inside the registry's 128 KB file limit",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:37:26.247010-08:00",
+      "updated_at": "2026-12-25T22:37:26.247010-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"confidence\":90}"
+    },
+    {
+      "id": 66,
+      "change_id": "3fddfbfa-2993-4d59-bc9d-59de666062af",
+      "node_type": "decision",
+      "title": "EPG-24: photo import is a resumable phased record (copy, delete, stop) in plugin KV, keyed by the original's id; originals shown after import as the check that they're gone, because EmDash reports a delete as done even if the stored file stays",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:43:02.702147-08:00",
+      "updated_at": "2026-12-25T22:43:02.702147-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"confidence\":88}"
+    },
+    {
+      "id": 67,
+      "change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "node_type": "action",
+      "title": "EPG-24: content, photos and who's coming pages, photo store and resumable import, bundle slimmed to 124.6 KB",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:51:20.767403-08:00",
+      "updated_at": "2026-12-25T22:51:20.767403-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"1285c0f\",\"confidence\":88}"
+    },
+    {
+      "id": 68,
+      "change_id": "87aae8b1-eab7-4664-bc47-c142ddb350e1",
+      "node_type": "outcome",
+      "title": "Sandboxed content, photos and who's coming work on real EmDash; delete can only be confirmed at the library entry",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:57:52.113267-08:00",
+      "updated_at": "2026-12-25T22:57:52.113267-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"ef1c1d9\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -1420,6 +1475,61 @@
       "weight": 1.0,
       "rationale": "implements",
       "created_at": "2026-12-25T21:49:18.348930-08:00"
+    },
+    {
+      "id": 67,
+      "from_node_id": 62,
+      "to_node_id": 63,
+      "from_change_id": "747e55a0-78f5-4a77-9b8e-741d7fe6312b",
+      "to_change_id": "75f4a19c-9178-4090-ac05-d43c837fff96",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Result",
+      "created_at": "2026-12-25T22:34:37.251270-08:00"
+    },
+    {
+      "id": 68,
+      "from_node_id": 62,
+      "to_node_id": 64,
+      "from_change_id": "747e55a0-78f5-4a77-9b8e-741d7fe6312b",
+      "to_change_id": "39e47dda-7706-4adf-96ba-34d29791bc72",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Review fixes",
+      "created_at": "2026-12-25T22:34:37.351105-08:00"
+    },
+    {
+      "id": 69,
+      "from_node_id": 65,
+      "to_node_id": 66,
+      "from_change_id": "41417f45-2b48-4aae-8df6-957d90b43e52",
+      "to_change_id": "3fddfbfa-2993-4d59-bc9d-59de666062af",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "import design",
+      "created_at": "2026-12-25T22:43:02.711019-08:00"
+    },
+    {
+      "id": 70,
+      "from_node_id": 66,
+      "to_node_id": 67,
+      "from_change_id": "3fddfbfa-2993-4d59-bc9d-59de666062af",
+      "to_change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implementation",
+      "created_at": "2026-12-25T22:51:20.773029-08:00"
+    },
+    {
+      "id": 71,
+      "from_node_id": 67,
+      "to_node_id": 68,
+      "from_change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "to_change_id": "87aae8b1-eab7-4664-bc47-c142ddb350e1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Built and checked",
+      "created_at": "2026-12-25T22:58:03.363370-08:00"
     }
   ]
 }
