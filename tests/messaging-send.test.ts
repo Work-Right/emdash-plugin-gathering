@@ -131,4 +131,12 @@ describe("sendEmail with a marked error (sandboxed email plugins)", () => {
 	it("still reports a missing provider as NOT_CONFIGURED", async () => {
 		expect(await thrown(`${REFUSED} x`, { name: "EmailNotConfiguredError" })).toMatchObject({ code: "NOT_CONFIGURED", retryable: true });
 	});
+
+	it.each(["No email provider is configured. Install one.", "Error: No email provider is configured. Install one.", "Email is not configured. No email provider is available."])(
+		"knows a missing provider by its message, since the sandboxes drop the name: %s",
+		async (message) => {
+			expect(await thrown(message)).toMatchObject({ code: "NOT_CONFIGURED", retryable: true });
+			expect(await thrown(`550 ${message}`)).toMatchObject({ code: "SEND_FAILED" });
+		},
+	);
 });

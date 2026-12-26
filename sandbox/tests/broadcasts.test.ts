@@ -1,5 +1,5 @@
 import type { SandboxedPlugin } from "emdash/plugin";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACTIVE_FORM_KEY } from "../../src/forms/store.js";
 import type { BroadcastRecipient, StoredForm } from "../../src/storage.js";
@@ -19,11 +19,17 @@ let onEmail: (to: string) => void;
 let onDm: (to: string) => Response | undefined;
 /** What the DM account's server says a handle is. */
 let resolves: Record<string, string>;
+let signIns: number;
+/** What signing in to the DM account answers. */
+let onSignIn: () => Response;
 
 beforeEach(() => {
 	const w = reset();
 	delivered = [];
 	resolves = {};
+	signIns = 0;
+	onSignIn = () => Response.json({ did: "did:plc:sender", accessJwt: "very-secret-token" });
+	clock = 0;
 	onEmail = () => {};
 	onDm = () => undefined;
 	w.settings = { dmHandle: "events.example", dmAppPassword: "app-pass" };
@@ -37,7 +43,10 @@ beforeEach(() => {
 		const u = new URL(url);
 		expect(u.host).toBe("bsky.social");
 		const method = u.pathname.replace("/xrpc/", "");
-		if (method === "com.atproto.server.createSession") return Response.json({ did: "did:plc:sender", accessJwt: "jwt" });
+		if (method === "com.atproto.server.createSession") {
+			signIns++;
+			return onSignIn();
+		}
 		if (method === "com.atproto.identity.resolveHandle") {
 			const found = resolves[u.searchParams.get("handle")!];
 			return found ? Response.json({ did: found }) : Response.json({ error: "InvalidRequest" }, { status: 400 });
@@ -192,8 +201,8 @@ describe("two runs at once", () => {
 	});
 
 	it.each([false, true])("doesn't send after a lookup that outlasted the run (another took over: %s)", async (takenOver) => {
-		await invite(1, () => ({ did: null, handle: "slow.example" }));
-		resolves = { "slow.example": did(0) };
+		await invite(2, (i) => (i ? { did: null, handle: "slow.example" } : {}));
+		resolves = { "slow.example": did(1) };
 		await sendMessage({ channel: "dm", audience: "invited" });
 		const { fetch } = world;
 		let slow = true;
@@ -209,11 +218,11 @@ describe("two runs at once", () => {
 		clock = Date.parse(task!.at);
 		world.tasks.clear();
 		await batch(task!.data);
-		expect(delivered).toEqual(takenOver ? [did(0)] : []);
+		expect(delivered).toEqual(takenOver ? [did(0), did(1)] : [did(0)]);
 		// Whoever took over carries on, not this one.
 		expect(world.tasks.size).toBe(takenOver ? 0 : 1);
 		await runTasks();
-		expect(delivered).toEqual([did(0)]);
+		expect(delivered).toEqual([did(0), did(1)]);
 	});
 });
 
@@ -399,6 +408,150 @@ describe("DMs", () => {
 	});
 });
 
+describe("when a service doesn't answer", () => {
+	const never = new Promise<never>(() => {});
+	/** Time passes only while something hangs. */
+	beforeEach(() => {
+		const real = setTimeout;
+		vi.stubGlobal("setTimeout", (run: () => void, ms: number) =>
+			real(() => {
+				clock += ms;
+				run();
+			}, 40),
+		);
+	});
+	afterEach(() => void vi.unstubAllGlobals());
+	const hang = (method: string, times = Infinity) => {
+		const { fetch } = world;
+		world.fetch = (url, init) => (url.includes(method) && times-- > 0 ? never : fetch!(url, init));
+	};
+
+	it("goes on without the appview", async () => {
+		await invite(3, (i) => ({ did: null, handle: `g${i}.example` }));
+		resolves = Object.fromEntries([0, 1, 2].map((i) => [`g${i}.example`, did(i)]));
+		await sendMessage({ channel: "dm", audience: "invited" });
+		const { ctx } = world;
+		world.ctx = () => {
+			const base = ctx.call(world) as any;
+			return { ...base, http: { fetch: (url: string, init: RequestInit) => (url.includes("public.api.bsky.app") ? never : base.http.fetch(url, init)) } };
+		};
+		await runTasks();
+		expect(delivered).toEqual([did(0), did(1), did(2)]);
+	});
+
+	it("stops, with that person still waiting, when nothing can have been sent", async () => {
+		await invite(2);
+		await sendMessage({ channel: "dm", audience: "invited" });
+		hang("getConvoForMembers", 1);
+		await runTasks();
+		expect(await statuses()).toEqual(["NETWORK", "pending"]);
+		expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 1 });
+		expect((await on("/broadcasts")).rows[0].status).toBe("Stopped");
+	});
+
+	it.each(["dm", "email"] as const)("stops, with that person marked, when a %s may have been sent", async (channel) => {
+		await invite(2);
+		await sendMessage(channel === "dm" ? { channel, audience: "invited" } : { extras: addresses(2).join("\n") });
+		if (channel === "dm") hang("sendMessage", 1);
+		else world.email = { send: () => never };
+		await runTasks();
+		expect(await statuses()).toEqual([UNCONFIRMED, "pending"]);
+		expect((await on("/broadcasts")).rows[0].status).toBe("Stopped");
+	});
+
+	it("doesn't go round forever without reaching anyone", async () => {
+		await invite(1, () => ({ did: null, handle: "slow.example" }));
+		await sendMessage({ channel: "dm", audience: "invited" });
+		await world.kv.set("state:dmSession", null);
+		const { fetch } = world;
+		world.fetch = (url, init) => {
+			clock += 9000;
+			return fetch!(url, init);
+		};
+		resolves = {};
+		const { ctx } = world;
+		world.ctx = () => {
+			const base = ctx.call(world) as any;
+			return { ...base, http: { fetch: (url: string, init: RequestInit) => ((clock += 7000), base.http.fetch(url, init)) } };
+		};
+		expect(await runTasks()).toBe(6);
+		expect((await on("/broadcasts")).rows[0].status).toBe("Stopped");
+		expect(await statuses()).toEqual(["pending"]);
+	});
+});
+
+describe("the DM account's session", () => {
+	it("is reused between batches, and never saved readable", async () => {
+		await invite(20);
+		await sendMessage({ channel: "dm", audience: "invited" });
+		expect(signIns).toBe(1);
+		expect(JSON.stringify(await world.kv.list(""))).not.toContain("secret");
+		expect(await world.kv.get("state:dmSession")).toBeTruthy();
+		await runTasks();
+		expect(delivered).toHaveLength(20);
+		expect(signIns).toBe(1);
+	});
+
+	it("is replaced when the password changes, when it's old, and after Bluesky refuses it", async () => {
+		await invite(1);
+		const again = async () => {
+			await sendMessage({ channel: "dm", audience: "invited", body: `Hello ${Math.random()}` });
+			signIns = 0;
+		};
+		await again();
+		world.settings.dmAppPassword = "another";
+		await runTasks();
+		expect(signIns).toBe(1);
+		await again();
+		clock = Date.now() + 61 * 60_000;
+		await runTasks();
+		expect(signIns).toBe(1);
+		await again();
+		onDm = () => Response.json({ error: "ExpiredToken" }, { status: 400 });
+		await runTasks();
+		expect(await world.kv.get("state:dmSession")).toBeNull();
+	});
+
+	it("rides out a sign-in problem that passes, and stops at one that doesn't", async () => {
+		await invite(1);
+		const signInFails = async (error: string, status: number, times = Infinity) => {
+			await sendMessage({ channel: "dm", audience: "invited", body: `Hello ${Math.random()}` });
+			await world.kv.set("state:dmSession", null);
+			const { ok } = { ok: onSignIn };
+			onSignIn = () => (times-- > 0 ? Response.json({ error }, { status }) : ok());
+			const runs = await runTasks();
+			onSignIn = ok;
+			const page = await (await on("/broadcasts")).press("Open");
+			return { runs, page };
+		};
+		expect((await signInFails("RateLimitExceeded", 429, 2)).runs).toBe(3);
+		expect(delivered).toHaveLength(1);
+		const limited = await signInFails("RateLimitExceeded", 429);
+		expect(limited.runs).toBe(6);
+		const refused = await signInFails("AuthenticationRequired", 401);
+		expect(refused.runs).toBe(1);
+		expect(refused.page.text).toContain("Stopped at AuthenticationRequired");
+		expect(delivered).toHaveLength(1);
+	});
+});
+
+it.each(["No email provider is configured. Install one.", "Error: Email is not configured. No email provider is available."])("says so when the site can't send email, and uses up nobody's attempts: %s", async (message) => {
+	onEmail = () => {
+		throw new Error(message);
+	};
+	const s = await sendMessage({ extras: addresses(3).join("\n") });
+	for (let i = 0; i < 4; i++) {
+		await runTasks();
+		await refresh(s);
+		expect(s.text).toContain("this site has no email provider");
+		expect((await rows()).map((r) => [r.status, r.attempts])).toEqual(Array(3).fill(["pending", 0]));
+		await s.press("Retry");
+	}
+	onEmail = () => {};
+	await runTasks();
+	expect(delivered).toEqual(addresses(3));
+});
+
 describe("the page", () => {
 	it("sends one message once, however often Send is pressed", async () => {
 		const s = await (await on("/broadcasts")).press("New broadcast");
@@ -465,6 +618,47 @@ describe("the page", () => {
 		expect(t.text).toContain(`up to ${MAX_PEOPLE}`);
 		await t.submit("review", { channel: "dm", audience: "invited", body: "語".repeat(1000) });
 		expect(t.problem).toContain(`up to ${MAX_PEOPLE}`);
+	});
+
+	it("still shows the message when a send to the biggest gathering is refused", async () => {
+		await world.storage.forms.put("f1", { name: "R", slug: "r", settings: {}, pages: [], status: "active", version: 1 } as unknown as StoredForm);
+		await world.kv.set(ACTIVE_FORM_KEY, "f1");
+		await invite(MAX_PEOPLE);
+		const s = await (await on("/broadcasts")).press("New broadcast");
+		await s.submit("review", { channel: "dm", audience: "invited", body: "Hello" });
+		onSignIn = () => Response.json({ error: "AuthenticationRequired" }, { status: 401 });
+		await s.press(`Send to ${MAX_PEOPLE} people`);
+		expect(s.problem).toMatch(/Couldn't sign in/);
+		onSignIn = () => Response.json({ did: "did:plc:sender", accessJwt: "t" });
+		const { ctx } = world;
+		world.ctx = () => ({ ...ctx.call(world), cron: { schedule: async () => Promise.reject(new Error("no")) } });
+		await s.press(`Send to ${MAX_PEOPLE} people`);
+		expect(s.problem).toMatch(/press Retry/);
+		expect(s.text).toContain("Hello");
+	});
+
+	it("says to press Send again when that couldn't be scheduled, and forgets it once it works", async () => {
+		const s = await sendMessage({ extras: addresses(2).join("\n") });
+		onEmail = (to) => {
+			if (to === "g0@example.com") throw new Error("dead");
+		};
+		await runTasks();
+		const [{ id, data }] = (await world.storage.broadcastRecipients.query({ orderBy: { order: "asc" } })).items as [{ id: string; data: BroadcastRecipient }];
+		await world.storage.broadcastRecipients.put(id, { ...data, status: "failed", errorCode: UNCONFIRMED });
+		onEmail = () => {};
+		await refresh(s);
+		await s.press("Retry");
+		await runTasks();
+		await refresh(s);
+		const { ctx } = world;
+		world.ctx = () => ({ ...ctx.call(world), cron: { schedule: async () => Promise.reject(new Error("no")) } });
+		await s.press("Send again");
+		expect(s.problem).toMatch(/Press Send again/);
+		expect(s.text).toContain("Finished.");
+		world.ctx = ctx;
+		await s.press("Send again");
+		await runTasks();
+		expect(delivered).toEqual(["g1@example.com", "g0@example.com"]);
 	});
 
 	it("shows a long email back without breaking the page", async () => {

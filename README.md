@@ -412,7 +412,8 @@ Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pag
 - **Broadcasts** go out in batches from the site's scheduler, usually once a minute: about 8 emails or 4 DMs each time, so 100 emails take about 13 minutes. The page shows progress when you press Refresh.
 - **A broadcast reaches at most 800 people**, on a site with at most 800 invites, registrations and waitlist entries together.
 - **An interrupted send isn't repeated.** If a batch dies while messaging someone, that person is marked "May have arrived", and only you can send to them again. If an email provider reports an error for a message it did deliver, though, Retry sends it again: the plugin can't tell.
-- **The DM account** must be hosted on bsky.social. Its handle and app password are in the plugin's settings, and each batch of DMs signs in once.
+- **Without an email provider**, the page can't warn you before you press Send: the broadcast stops at the first email and says why. Send yourself a test first.
+- **The DM account** must be hosted on bsky.social. Its handle and app password are in the plugin's settings, and the plugin signs in about once an hour while sending.
 
 ## Releasing
 

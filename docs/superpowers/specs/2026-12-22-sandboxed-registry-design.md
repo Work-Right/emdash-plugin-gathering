@@ -179,8 +179,14 @@ Built in step 5 (2026-12-25), with these changes:
   whose request got no clear answer ends the same way.
 - **One account gets one DM** even when it was invited under two handles, or by
   handle and DID: the first to reach it leaves a marker row under its DID.
-- **Batch sizes**: 8 emails, or 4 DMs (each batch also signs in). No send
-  starts more than 15 seconds into a batch; the hook's timeout is 30.
+- **Batch sizes**: 8 emails, or 4 DMs. No send starts more than 15 seconds into
+  a batch, and every request is given up by 26; the hook's timeout is 30.
+  EmDash's sandbox drops a request's `signal`, so the batch times them itself.
+- **The DM session is kept for an hour**, because Bluesky limits sign-ins per
+  account. It's saved encrypted with a key made from the app password, since
+  EmDash encrypts secret settings but not plugin state.
+- **A batch that reaches nobody** (Bluesky down, sign-ins limited) fails, so
+  EmDash runs it again for about half an hour before it shows as stopped.
 - **800 people** at most, from at most 800 invites, registrations and waitlist
   rows. Beyond that, reading them all takes too many calls.
 - A lost task shows as stalled after 20 minutes.

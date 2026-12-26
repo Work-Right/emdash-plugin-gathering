@@ -73,7 +73,8 @@ export async function sendEmail(email: EmailAccess | undefined, message: EmailMe
 	} catch (error) {
 		const e = (error ?? {}) as { name?: unknown; code?: unknown; retryable?: unknown; message?: unknown };
 		const detail = typeof e.message === "string" ? e.message : String(error);
-		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: true, detail };
+		// EmDash's sandboxes drop the error's name, so there it's known by its message.
+		if (e.name === "EmailNotConfiguredError" || /^(?:[A-Za-z]{0,60}Error: )?(?:No email provider is configured|Email is not configured)\./.test(detail)) return { ok: false, code: "NOT_CONFIGURED", retryable: true, detail };
 		const code = typeof e.code === "string" && e.code ? e.code : null;
 		const own = { code: code ?? "SEND_FAILED", retryable: e.retryable !== false };
 		const marked = MARKED_ERROR_RE.exec(detail);

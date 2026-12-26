@@ -7,7 +7,7 @@ import { parseEntries } from "../../../src/invites.js";
 import { checkMessage, createBroadcastHandlers } from "../../../src/routes/broadcasts.js";
 import type { BroadcastRecipient } from "../../../src/storage.js";
 import { integer, object } from "../../../src/validation.js";
-import { type BatchedBroadcast, dmConfig, loadPeople, MAX_PEOPLE, progressOf, requireDm, resendTo, retryBroadcast, sendBroadcast, UNCONFIRMED } from "../broadcasts.js";
+import { type BatchedBroadcast, dmConfig, limited, loadPeople, MAX_PEOPLE, progressOf, requireDm, resendTo, retryBroadcast, sendBroadcast, UNCONFIRMED } from "../broadcasts.js";
 import { actions, banner, type Block, button, confirm, header, jsonBytes, note, selectField, textField } from "./blocks.js";
 import { ADMIN, type Admin, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
 
@@ -182,6 +182,12 @@ async function history(admin: Admin, view: View<State>): Promise<Block[]> {
 	];
 }
 
+function whyStopped(channel: Channel, code: string): string {
+	if (code === "NOT_CONFIGURED") return channel === "email" ? "Stopped: this site has no email provider. Choose one in EmDash's email settings." : "Stopped: the DM account isn't set up in this plugin's settings.";
+	if (code === "NOT_SCHEDULED") return "Not started: the site couldn't schedule it.";
+	return `Stopped at ${code}.`;
+}
+
 const showLabels: Record<(typeof SHOW)[number], string> = { all: "Everyone", failed: "Failed", pending: "Not yet", sent: "Sent" };
 
 function outcome(row: BroadcastRecipient): string {
@@ -220,7 +226,7 @@ async function detail(admin: Admin, view: View<State>): Promise<Block[]> {
 				: progress === "stalled"
 					? "This stopped partway. Check that the site's scheduled tasks are running, then press Retry."
 					: b.stopped
-						? `Stopped at ${b.stopped}. Retry carries on from there.`
+						? `${whyStopped(b.channel, b.stopped)} Retry carries on from there.`
 						: "Finished.",
 		),
 		{ type: "stats", items: [{ label: "Sent", value: sent }, { label: "Failed", value: failed }, { label: "Not yet", value: pending }] },
@@ -283,7 +289,7 @@ export const broadcastsPage: Page<State> = {
 			const to = str(values, "to");
 			if (!to) throw GatheringError.badRequest("Enter who the test goes to.");
 			const { channel, subject, body } = draft;
-			const res = await createBroadcastHandlers().test({ ...admin.ctx, input: { channel, to, subject, body } } as unknown as RouteContext);
+			const res = await createBroadcastHandlers().test({ ...admin.ctx, ...(admin.ctx.http ? { http: limited(admin.ctx.http) } : {}), input: { channel, to, subject, body } } as unknown as RouteContext);
 			return { done: res.message };
 		},
 		async send(admin, _s, { arg }) {
@@ -296,14 +302,14 @@ export const broadcastsPage: Page<State> = {
 			}
 			const recipients = await recipientsOf(admin, draft);
 			if (String(recipients.length) !== count) throw GatheringError.conflict("The number of people it goes to just changed, so nothing was sent. Check it and send again.");
-			if (draft.channel === "dm") await requireDm(admin.ctx);
+			if (draft.channel === "dm") await requireDm(admin.ctx, new Date(admin.now));
 			const fresh = await sendBroadcast(admin.ctx, { ...draft, recipients, sentBy: admin.user }, new Date(admin.now));
 			await admin.kv.set(draftKey(admin), null);
 			return fresh ? { ...sent, done: `Sending to ${people(recipients.length)}. The first messages go out within about a minute.` } : sent;
 		},
 		async retry(admin, _s, { arg }) {
 			const b = await admin.ctx.storage.broadcasts.get(arg);
-			if (b?.channel === "dm") await requireDm(admin.ctx);
+			if (b?.channel === "dm") await requireDm(admin.ctx, new Date(admin.now));
 			await retryBroadcast(admin.ctx, arg, new Date(admin.now));
 			return { done: "Retrying. The first messages go out within about a minute." };
 		},

@@ -2,7 +2,7 @@ import type { StorageCollection } from "emdash";
 import type { PluginContext } from "emdash/plugin";
 import * as v from "valibot";
 
-import { didsForHandles } from "../../src/appview.js";
+import { didsForHandles, type HttpLike } from "../../src/appview.js";
 import { buildPeople, type Person, type Recipient } from "../../src/broadcasts/audiences.js";
 import { claimRun, createBroadcast, giveUpAfterAttempts, type LedgerCollections, rowId, settled } from "../../src/broadcasts/ledger.js";
 import { GatheringError } from "../../src/errors.js";
@@ -14,6 +14,7 @@ import type { SendResult } from "../../src/messaging/result.js";
 import { DEFAULT_DM_PDS, readDmConfig } from "../../src/settings.js";
 import type { Broadcast, BroadcastRecipient, Invite, Registration, StoredForm, WaitlistEntry } from "../../src/storage.js";
 import { integer, object } from "../../src/validation.js";
+import { forgetSession, savedSession, saveSession } from "./dm-session.js";
 
 /**
  * Broadcasts in batches. Cloudflare stops a sandboxed plugin after 30 calls, so
@@ -34,7 +35,15 @@ const UNCONFIRMED_DETAIL = "The send was interrupted, so this may have arrived."
 const CALLS = 25;
 /** No new send starts this long into a batch: EmDash gives the hook 30 seconds. */
 const SEND_MS = 15_000;
+/** Nobody is claimed later than this, so a send has time to be answered. */
+const CLAIM_MS = 20_000;
+/** Every request is given up by now, so what happened can still be saved. */
+const WRAP_UP_MS = 26_000;
 export const HOOK_TIMEOUT_MS = 30_000;
+const REQUEST_MS = 10_000;
+const APPVIEW_MS = 3000;
+/** How often EmDash retries a task that failed: after 1, 2, 4, 8 and 16 minutes. */
+const TASK_RETRIES = 5;
 /** EmDash retries a task that died for up to 31 minutes, but the lease lets one in after 10. Past this, nothing is coming. */
 const STALLED_MS = 20 * 60 * 1000;
 
@@ -71,6 +80,8 @@ const task = object({
 	until: v.optional(integer),
 	/** Include rows that failed before. */
 	retry: v.optional(v.boolean()),
+	/** Added by EmDash when it runs a failed task again. */
+	__emdash: v.optional(object({ retryCount: v.optional(v.number()) })),
 });
 type Task = v.InferOutput<typeof task>;
 
@@ -81,12 +92,38 @@ export function progressOf(b: BatchedBroadcast, now: Date): Progress {
 	return now.getTime() - last > STALLED_MS ? "stalled" : "sending";
 }
 
+// ── Requests ──
+
+/** Give up on `work` after `ms`. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout>;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("No answer in time")), Math.max(ms, 1));
+	});
+	return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** EmDash's sandbox drops a request's `signal`, so without this a hung one lasts until the whole request is killed. */
+export const limited = (http: HttpLike, left: () => number = () => REQUEST_MS): HttpLike => ({
+	fetch: (url, init) => within(Math.min(REQUEST_MS, left()), http.fetch(url, init)),
+});
+
+/** Read once per request: a page shown again after a refusal has no calls to spare for reading it all twice. */
+function oncePerRequest<T>(read: (ctx: BroadcastContext) => Promise<T>) {
+	const known = new WeakMap<BroadcastContext, Promise<T>>();
+	return (ctx: BroadcastContext): Promise<T> => {
+		const value = known.get(ctx) ?? read(ctx);
+		known.set(ctx, value);
+		return value;
+	};
+}
+
 // ── Who ──
 
 const TOO_MANY = `This version of the plugin can message a gathering of up to ${MAX_PEOPLE} invites, registrations and waitlist entries together. This site has more.`;
 
 /** Everyone known, within a fixed number of storage calls. */
-export async function loadPeople(ctx: BroadcastContext): Promise<Person[]> {
+export const loadPeople = oncePerRequest(async (ctx): Promise<Person[]> => {
 	let rows = 0;
 	const all = async <T>(coll: StorageCollection<T>, where?: { formId: string }): Promise<T[]> => {
 		const out: T[] = [];
@@ -105,7 +142,7 @@ export async function loadPeople(ctx: BroadcastContext): Promise<Person[]> {
 	const registrations = active ? await all(ctx.storage.registrations, { formId: active.id }) : [];
 	const waitlist = await all(ctx.storage.waitlist);
 	return buildPeople(invites, registrations, active?.form ?? null, waitlist);
-}
+});
 
 // ── Start ──
 
@@ -117,32 +154,37 @@ async function schedule(ctx: BroadcastContext, next: Task, now: Date) {
 	await ctx.cron.schedule(`broadcast-${crypto.randomUUID()}`, { schedule: later(now), data: { ...next } });
 }
 
-/** Schedule the first batch. If that fails the broadcast is left stopped, ready for Retry. */
+/** Schedule the first batch. If that fails the broadcast is left stopped, ready to try again. */
 async function start(ctx: BroadcastContext, first: Task, now: Date) {
 	try {
 		await schedule(ctx, first, now);
 	} catch (error) {
-		await ctx.storage.broadcasts.updateIf(first.id, { where: { phase: "sending" }, set: { phase: null, stopped: "NOT_SCHEDULED" } });
+		// One person sent to again says nothing about how the broadcast itself went.
+		const one = first.until !== undefined;
+		await ctx.storage.broadcasts.updateIf(first.id, { where: { phase: "sending" }, set: { phase: null, ...(one ? {} : { stopped: "NOT_SCHEDULED" }) } });
 		ctx.log.error("broadcast not scheduled", { error: String(error) });
-		throw new GatheringError("NOT_SCHEDULED", "The broadcast is saved, but the site couldn't schedule it. Open it from the list and press Retry.", 503);
+		const message = one
+			? "The site couldn't schedule that. Press Send again once more."
+			: "The broadcast is saved, but the site couldn't schedule it. Open it from the list and press Retry.";
+		throw new GatheringError("NOT_SCHEDULED", message, 503);
 	}
 }
 
-export const dmConfig = (ctx: BroadcastContext): Promise<DmConfig | null> => readDmConfig(ctx.settings, DEFAULT_DM_PDS);
+export const dmConfig = oncePerRequest((ctx): Promise<DmConfig | null> => readDmConfig(ctx.settings, DEFAULT_DM_PDS));
 
-async function signIn(ctx: BroadcastContext): Promise<{ ok: true; session: DmSession } | { ok: false; code: string }> {
+/** Check the DM account works, so a wrong password is caught before anything is saved. The first batch uses this session. */
+export async function requireDm(ctx: BroadcastContext, now: Date) {
 	const config = await dmConfig(ctx);
-	const res = config && ctx.http ? await createDmSession(ctx.http, config) : null;
-	return res ?? { ok: false, code: "NOT_CONFIGURED" };
+	if (!config || !ctx.http) throw new GatheringError("NOT_CONFIGURED", "Add the Bluesky DM sender and its app password in this plugin's settings first.", 503);
+	const res = await createDmSession(limited(ctx.http), config);
+	if (!res.ok) throw new GatheringError("UPSTREAM_FAILED", `Couldn't sign in to the DM account (${res.code}).`, 502);
+	await saveSession(ctx.kv, config, res.session, now);
 }
 
-/** Check the DM account works, so a wrong password is caught before anything is saved. */
-export async function requireDm(ctx: BroadcastContext) {
-	const res = await signIn(ctx);
-	if (res.ok) return;
-	if (res.code === "NOT_CONFIGURED") throw new GatheringError("NOT_CONFIGURED", "Add the Bluesky DM sender and its app password in this plugin's settings first.", 503);
-	throw new GatheringError("UPSTREAM_FAILED", `Couldn't sign in to the DM account (${res.code}).`, 502);
-}
+/** Sign-in failures that waiting won't fix. */
+const REFUSED_SIGN_INS = new Set(["AuthenticationRequired", "AuthFactorTokenRequired", "AccountTakedown", "InvalidRequest"]);
+/** Our session is no good, whoever the message was for. */
+const BAD_SESSION = /^(ExpiredToken|InvalidToken|AuthRequired|AuthenticationRequired|HTTP_401)$/;
 
 /** Save the message and everyone it goes to, and schedule the first batch. False when `id` was already sent. */
 export async function sendBroadcast(
@@ -203,7 +245,7 @@ export async function resendTo(ctx: BroadcastContext, id: string, key: string, n
 export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () => Date = () => new Date()): Promise<void> {
 	const parsed = v.safeParse(task, data);
 	if (!parsed.success) return;
-	const { id, until, retry } = parsed.output;
+	const { id, until, retry, __emdash } = parsed.output;
 	const { broadcasts } = ctx.storage;
 	const started = clock();
 	const claim = await claimRun(broadcasts as StorageCollection<Broadcast>, id, started);
@@ -213,9 +255,11 @@ export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () =
 		throw new Error("broadcast is held by another run");
 	}
 	const { run } = claim;
-	let result: { cursor: number; more: boolean; stopped: string | null } | null = null;
+	let result: Batch | null = null;
 	try {
-		result = await sendRows(ctx, parsed.output, started, clock);
+		const batch = await sendRows(ctx, parsed.output, () => clock().getTime() - started.getTime(), clock);
+		if (batch.putOff && (__emdash?.retryCount ?? 0) < TASK_RETRIES) throw new Error(`put off: ${batch.stopped}`);
+		result = batch;
 	} finally {
 		const more = result === null || result.more;
 		// One person sent to again says nothing about the rest of the run.
@@ -230,7 +274,16 @@ export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () =
 	}
 }
 
-async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task, started: Date, clock: () => Date) {
+interface Batch {
+	/** Rows up to this `order` are done with. */
+	cursor: number;
+	more: boolean;
+	stopped: string | null;
+	/** Nobody was tried, for a reason that may pass: worth EmDash running this task again. */
+	putOff?: boolean;
+}
+
+async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task, elapsed: () => number, clock: () => Date): Promise<Batch> {
 	const rows = ctx.storage.broadcastRecipients;
 	const broadcast = await ctx.storage.broadcasts.get(id);
 	const page = await rows.query({
@@ -249,8 +302,8 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 
 	// Claiming, reading, the last save, releasing, scheduling the next task, and one log line.
 	let left = CALLS - 8;
-	const sender = broadcast.channel === "email" ? emailSender(ctx, broadcast) : await dmSender(ctx, broadcast, todo);
-	if ("stopped" in sender) return end(sender.stopped);
+	const sender = broadcast.channel === "email" ? emailSender(ctx, broadcast, () => WRAP_UP_MS - elapsed()) : await dmSender(ctx, broadcast, todo, () => WRAP_UP_MS - elapsed(), clock);
+	if ("stopped" in sender) return { ...end(sender.stopped), putOff: sender.putOff };
 	left -= sender.setup;
 
 	let cursor = after;
@@ -260,14 +313,14 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 	let stopped: string | null = null;
 	let sentAll = true;
 	for (const row of todo) {
-		if (sender.cost(row) > left || clock().getTime() - started.getTime() > SEND_MS) {
+		if (sender.cost(row) > left || elapsed() > SEND_MS) {
 			sentAll = false;
 			break;
 		}
 		left -= sender.cost(row);
 		const ready = await sender.prepare(row);
-		// A lookup that hung this long may have outlived this run's lease, so another run may be on this row.
-		if (clock().getTime() - started.getTime() > HOOK_TIMEOUT_MS) {
+		// Too late to hear back from a send, or even past this run's lease, with another run on this row.
+		if (elapsed() > CLAIM_MS) {
 			sentAll = false;
 			break;
 		}
@@ -280,6 +333,12 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 			await save([...outcome, ...ready.save, unconfirmed]);
 			outcome = [];
 			result = await sender.send(row);
+			if (!result.ok && result.code === "NOT_CONFIGURED") {
+				// The site's problem: it doesn't use up one of this person's attempts.
+				outcome = [row];
+				stopped = result.code;
+				break;
+			}
 			if (!result.ok && result.maybeSent) {
 				outcome = [{ ...unconfirmed, attempts: row.attempts + 1, detail: `${UNCONFIRMED_DETAIL} (${result.code})` }];
 				stopped = result.code;
@@ -294,6 +353,8 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 		}
 	}
 	if (outcome.length) await save(outcome);
+	if (stopped !== null && broadcast.channel === "dm" && BAD_SESSION.test(stopped)) await forgetSession(ctx.kv);
+	if (!sentAll && cursor === after) return { ...end("TOO_SLOW"), putOff: true };
 	return { cursor, more: stopped === null && (!sentAll || page.hasMore), stopped };
 }
 
@@ -309,13 +370,15 @@ interface Sender {
 	send(row: BroadcastRecipient): Promise<SendResult>;
 }
 
-function emailSender(ctx: BroadcastContext, { subject, body }: Broadcast): Sender {
+function emailSender(ctx: BroadcastContext, { subject, body }: Broadcast, left: () => number): Sender {
 	const html = broadcastHtml(subject, body);
 	return {
 		setup: 0,
 		cost: () => 2,
 		prepare: async ({ email }) => (email ? { found: {}, save: [] } : { ok: false, code: "NO_EMAIL", retryable: false }),
-		send: ({ email }) => sendEmail(ctx.email, { to: email!, subject, text: body, html }),
+		// sendEmail never throws, so a failure here is the time running out.
+		send: ({ email }) =>
+			within(left(), sendEmail(ctx.email, { to: email!, subject, text: body, html })).catch(() => ({ ok: false, code: "TIMEOUT", retryable: true, maybeSent: true })),
 	};
 }
 
@@ -325,16 +388,33 @@ function emailSender(ctx: BroadcastContext, { subject, body }: Broadcast): Sende
  * gets a marker under the id its DID row would have. Markers belong to no
  * broadcast, so they're never counted or sent to.
  */
-async function dmSender(ctx: BroadcastContext, { body }: Broadcast, todo: BroadcastRecipient[]): Promise<Sender | { stopped: string }> {
-	const signedIn = await signIn(ctx);
-	if (!signedIn.ok) return { stopped: signedIn.code };
-	const { session } = signedIn;
-	const http = ctx.http!;
+async function dmSender(
+	ctx: BroadcastContext,
+	{ body }: Broadcast,
+	todo: BroadcastRecipient[],
+	left: () => number,
+	clock: () => Date,
+): Promise<Sender | { stopped: string; putOff: boolean }> {
+	const config = await dmConfig(ctx);
+	if (!config || !ctx.http) return { stopped: "NOT_CONFIGURED", putOff: false };
+	const http = limited(ctx.http, left);
+	// Two settings, the saved session, the appview, and the rows it leads to.
+	let setup = 5;
+	let session = await savedSession(ctx.kv, config, clock());
+	if (!session) {
+		const signedIn = await createDmSession(http, config);
+		if (!signedIn.ok) return { stopped: signedIn.code, putOff: !REFUSED_SIGN_INS.has(signedIn.code) };
+		session = signedIn.session;
+		await saveSession(ctx.kv, config, session, clock());
+		setup += 2;
+	}
+	const signedInAs = session;
 	const rows = ctx.storage.broadcastRecipients;
 	const accountId = (did: string) => rowId(todo[0]!.broadcastId, did);
 	// More than fit in a batch, and few enough for one appview call.
 	const handles = todo.slice(0, 10).flatMap((r) => (!r.did && r.handle ? [r.handle] : []));
-	const dids = await didsForHandles(http, handles);
+	// Only a shortcut, so not worth waiting long for.
+	const dids = await within(APPVIEW_MS, didsForHandles(http, handles)).catch(() => new Map<string, string>());
 	/** Account → the key of the row that reaches it. */
 	const reachedBy = new Map<string, string>();
 	if (dids.size) {
@@ -342,15 +422,14 @@ async function dmSender(ctx: BroadcastContext, { body }: Broadcast, todo: Broadc
 		for (const did of dids.values()) if (found.has(accountId(did))) reachedBy.set(did, found.get(accountId(did))!.key);
 	}
 	return {
-		// Two settings, signing in, the appview, and the rows above.
-		setup: 5,
+		setup,
 		cost: (row) => (row.did || dids.has(row.handle ?? "") ? 3 : 5),
 		async prepare(row) {
 			if (row.did) return { found: {}, save: [] };
 			if (!row.handle) return { ok: false, code: "UNRESOLVED_HANDLE", retryable: false };
 			let did = dids.get(row.handle);
 			if (!did) {
-				const resolved = await resolveHandle(http, session, row.handle);
+				const resolved = await resolveHandle(http, signedInAs, row.handle);
 				if (!resolved.ok) return resolved;
 				did = resolved.did;
 				const taken = reachedBy.has(did) ? null : await rows.get(accountId(did));
@@ -362,6 +441,6 @@ async function dmSender(ctx: BroadcastContext, { body }: Broadcast, todo: Broadc
 			reachedBy.set(did, row.key);
 			return { found: { did }, save: [{ ...row, did, broadcastId: `reached:${row.broadcastId}` }] };
 		},
-		send: (row) => sendDm(http, session, row.did!, body),
+		send: (row) => sendDm(http, signedInAs, row.did!, body),
 	};
 }
