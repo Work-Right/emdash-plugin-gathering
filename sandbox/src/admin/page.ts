@@ -2,6 +2,7 @@ import type { KVAccess, StorageCollection } from "emdash";
 import type { GenericSchema } from "valibot";
 
 import type { Invite, Registration, StoredForm, WaitlistEntry } from "../../../src/storage.js";
+import type { BroadcastContext } from "../broadcasts.js";
 import { actions, type Block, button } from "./blocks.js";
 
 /** EmDash's Admin role level. */
@@ -20,6 +21,10 @@ export interface Admin {
 	};
 	kv: Pick<KVAccess, "get" | "set">;
 	now: string;
+	/** The organizer's EmDash user id. */
+	user: string;
+	/** Everything else a plugin gets, with storage under the shared names. */
+	ctx: BroadcastContext;
 }
 
 /** A submitted form's values. Untrusted: read them with `str` and friends. */

@@ -1,5 +1,13 @@
 [
   {
+    "hash": "aba96a9e7125a44d3c8207e18b2c7a296c343063",
+    "short_hash": "aba96a9",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T22:09:14-08:00",
+    "message": "feat(EPG-23): broadcasts in the sandboxed build, sent in scheduled batches\n\nSend saves the message and its recipients; EmDash's scheduler then messages\na few people at a time. A recipient is saved as \"may have arrived\" before\ntheir send, so a run that dies and resumes never messages anyone twice.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 22
+  },
+  {
     "hash": "1ae217ed7c3a982cebf0cb78ddc7120ecd98191e",
     "short_hash": "1ae217e",
     "author": "Bryan Guffey",

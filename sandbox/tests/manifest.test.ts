@@ -1,19 +1,21 @@
 import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 import { expect, it } from "vitest";
 
+import { DEFAULT_DM_PDS, SETTINGS_SCHEMA } from "../../src/settings.js";
 import { STORAGE } from "../../src/storage.js";
 import { PAGES } from "../src/admin/route.js";
 import plugin from "../src/plugin.js";
 import { collectionName } from "../src/route.js";
 
-it("asks for nothing beyond the appview", async () => {
+it("asks for nothing beyond the appview, email and bsky.social", async () => {
 	const host = await createPluginRuntimeTestHost();
 	try {
-		expect(host.manifest.capabilities).toEqual(["network:request"]);
-		expect(host.manifest.allowedHosts).toEqual(["public.api.bsky.app"]);
+		expect(host.manifest.capabilities).toEqual(["network:request", "email:send"]);
+		expect(host.manifest.allowedHosts).toEqual(["public.api.bsky.app", new URL(DEFAULT_DM_PDS).host]);
 		// Same collections and indexes as the npm plugin, under names the registry allows.
 		const expected = Object.fromEntries(Object.entries(STORAGE).map(([name, config]) => [collectionName(name), config]));
 		expect(host.manifest.storage).toEqual(expected);
+		expect(host.manifest.admin.settingsSchema).toMatchObject(SETTINGS_SCHEMA);
 	} finally {
 		await host.dispose();
 	}

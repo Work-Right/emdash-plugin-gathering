@@ -7,8 +7,9 @@
 	"author": { "name": "Work-Right" },
 	"security": { "url": "https://github.com/Work-Right/emdash-plugin-gathering/security" },
 	"description": "Invite-only gatherings: guests register with their atproto account.",
-	"capabilities": ["network:request"],
-	"allowedHosts": ["public.api.bsky.app"],
+	"capabilities": ["network:request", "email:send"],
+	// The second is for broadcast DMs: only senders on bsky.social work.
+	"allowedHosts": ["public.api.bsky.app", "bsky.social"],
 	// src/storage.ts STORAGE, with the names the registry allows (tests/manifest.test.ts).
 	"storage": {
 		"invites": { "indexes": ["kind", "did", "handle"] },
@@ -26,7 +27,8 @@
 		"pages": [
 			{ "path": "/invites", "label": "Invites", "icon": "users", "group": "Gathering" },
 			{ "path": "/registrations", "label": "Registrations", "icon": "list", "group": "Gathering" },
-			{ "path": "/form", "label": "Registration form", "icon": "document", "group": "Gathering" }
+			{ "path": "/form", "label": "Registration form", "icon": "document", "group": "Gathering" },
+			{ "path": "/broadcasts", "label": "Broadcasts", "icon": "envelope", "group": "Gathering" }
 		],
 		"widgets": [{ "id": "registrations", "title": "Registrations", "size": "third" }],
 		"settingsSchema": {
@@ -34,6 +36,17 @@
 				"type": "boolean",
 				"label": "Accept guests signed in by the site",
 				"description": "Turn on only if your site's own code verifies each guest's DID before calling this plugin."
+			},
+			// src/settings.ts SETTINGS_SCHEMA (tests/manifest.test.ts).
+			"dmHandle": {
+				"type": "string",
+				"label": "Bluesky DM sender",
+				"description": "Handle of the account broadcast DMs come from, e.g. events.example.com."
+			},
+			"dmAppPassword": {
+				"type": "secret",
+				"label": "Bluesky DM app password",
+				"description": "An app password for that account, created with \"Allow access to your direct messages\"."
 			}
 		}
 	}

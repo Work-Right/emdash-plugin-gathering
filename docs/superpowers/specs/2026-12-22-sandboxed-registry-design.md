@@ -166,6 +166,36 @@ lease, and Retry resumes at the first unsent row.
 How fast batches run depends on how often the site's scheduler fires
 **(spike)**.
 
+Built in step 5 (2026-12-25), with these changes:
+
+- **Send sends nothing itself.** It saves the snapshot and schedules the first
+  batch, so checking the audience and saving 800 rows stay within one request's
+  calls. The first messages go out within about a minute.
+- **A row is claimed before its send.** The lease alone isn't enough: a batch
+  that dies after a send but before saving it would send again on resume. So
+  the row is first saved as "may have arrived" (`UNCONFIRMED`), and its outcome
+  replaces that afterwards. A run that dies leaves at most one such row, which
+  no run or Retry touches; the organizer can send to that person again. A DM
+  whose request got no clear answer ends the same way.
+- **One account gets one DM** even when it was invited under two handles, or by
+  handle and DID: the first to reach it leaves a marker row under its DID.
+- **Batch sizes**: 8 emails, or 4 DMs. No send starts more than 15 seconds into
+  a batch, and every request is given up by 26; the hook's timeout is 30.
+  EmDash's sandbox drops a request's `signal`, so the batch times them itself.
+- **The DM session is kept for an hour**, because Bluesky limits sign-ins per
+  account. It's saved encrypted with a key made from the app password, since
+  EmDash encrypts secret settings but not plugin state, and only when it looks
+  like a generated app password (one a person chose could be guessed). It's
+  deleted when the run ends.
+- **A batch that gets nowhere** because signing in failed or everything was too
+  slow fails, so EmDash runs it again for about half an hour before it shows as
+  stopped. A temporary failure of one person's message still stops the run.
+- **800 people** at most, from at most 800 invites, registrations and waitlist
+  rows. Beyond that, reading them all takes too many calls.
+- A lost task shows as stalled after 20 minutes.
+- Not measured: how fast Bluesky answers DMs, and any of this on Cloudflare
+  itself. If DMs are slow, the 15-second rule makes batches smaller.
+
 ## Admin pages
 
 The same six pages and widget, in Block Kit. The form builder becomes a list of
