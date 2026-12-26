@@ -7,10 +7,16 @@ import type { DmConfig, DmSession } from "../../src/messaging/bsky-dm.js";
  * account, and a big broadcast takes hundreds of batches. The database holds
  * settings' secrets encrypted but not plugin state, so the session is encrypted
  * here, with a key made from the app password. Changing the password in the
- * settings makes a saved session unreadable.
+ * settings makes a saved session unreadable. It's deleted when the run ends.
  */
 
 const KEY = "state:dmSession";
+/**
+ * What Bluesky generates: 80 random bits, too many to guess from a leaked
+ * database. A password someone chose might be guessed, so with one of those
+ * nothing is saved and every batch signs in.
+ */
+const APP_PASSWORD = /^[a-z0-9]{4}(-[a-z0-9]{4}){3}$/;
 /** bsky.social's access tokens last about two hours. */
 const KEEP_MS = 60 * 60 * 1000;
 
@@ -42,6 +48,7 @@ export async function savedSession(kv: Kv, config: DmConfig, now: Date): Promise
 }
 
 export async function saveSession(kv: Kv, config: DmConfig, session: DmSession, now: Date): Promise<void> {
+	if (!APP_PASSWORD.test(config.appPassword)) return;
 	const iv = crypto.getRandomValues(new Uint8Array(12));
 	const plain = new TextEncoder().encode(JSON.stringify({ at: now.getTime(), session }));
 	const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyFor(config), plain));

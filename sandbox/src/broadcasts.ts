@@ -41,6 +41,8 @@ const CLAIM_MS = 20_000;
 const WRAP_UP_MS = 26_000;
 export const HOOK_TIMEOUT_MS = 30_000;
 const REQUEST_MS = 10_000;
+/** No request starts with less time than this left: its answer would come too late to be heard. */
+const ANSWER_MS = 5000;
 const APPVIEW_MS = 3000;
 /** How often EmDash retries a task that failed: after 1, 2, 4, 8 and 16 minutes. */
 const TASK_RETRIES = 5;
@@ -78,8 +80,10 @@ const task = object({
 	after: integer,
 	/** Last row to send to; all of them otherwise. */
 	until: v.optional(integer),
-	/** Include rows that failed before. */
-	retry: v.optional(v.boolean()),
+	/** Include rows that failed before this time, when Retry was pressed. Later ones were tried by this very run. */
+	retry: v.optional(v.string()),
+	/** Include the unconfirmed row last changed at exactly this time: the one an organizer said to send again. */
+	again: v.optional(v.string()),
 	/** Added by EmDash when it runs a failed task again. */
 	__emdash: v.optional(object({ retryCount: v.optional(v.number()) })),
 });
@@ -104,8 +108,14 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
 }
 
 /** EmDash's sandbox drops a request's `signal`, so without this a hung one lasts until the whole request is killed. */
-export const limited = (http: HttpLike, left: () => number = () => REQUEST_MS): HttpLike => ({
-	fetch: (url, init) => within(Math.min(REQUEST_MS, left()), http.fetch(url, init)),
+export const limited = (http: HttpLike, left: () => number = () => REQUEST_MS, onRefused?: () => void): HttpLike => ({
+	fetch: async (url, init) => {
+		if (left() < ANSWER_MS) {
+			onRefused?.();
+			throw new Error("No time left for this request");
+		}
+		return within(Math.min(REQUEST_MS, left()), http.fetch(url, init));
+	},
 });
 
 /** Read once per request: a page shown again after a refusal has no calls to spare for reading it all twice. */
@@ -181,6 +191,8 @@ export async function requireDm(ctx: BroadcastContext, now: Date) {
 	await saveSession(ctx.kv, config, res.session, now);
 }
 
+/** A batch ran out of time. */
+const TOO_SLOW = "TOO_SLOW";
 /** Sign-in failures that waiting won't fix. */
 const REFUSED_SIGN_INS = new Set(["AuthenticationRequired", "AuthFactorTokenRequired", "AccountTakedown", "InvalidRequest"]);
 /** Our session is no good, whoever the message was for. */
@@ -212,31 +224,29 @@ async function restart(ctx: BroadcastContext, first: Task, now: Date) {
 	const current = await ctx.storage.broadcasts.getVersioned(first.id);
 	if (!current) throw GatheringError.notFound("Broadcast not found.");
 	const busy = GatheringError.conflict("This broadcast is already sending.");
-	if (progressOf(current.value, now) === "sending") throw busy;
+	const progress = progressOf(current.value, now);
+	if (progress === "sending") throw busy;
 	const res = await ctx.storage.broadcasts.compareAndSet(first.id, current.revision, {
 		...current.value,
 		phase: "sending",
 		batchAt: now.toISOString(),
 		runId: null,
 		runHeartbeatAt: null,
+		// Sending to one person doesn't finish a run that broke off.
+		...(progress === "stalled" ? { stopped: "STALLED" } : {}),
 	});
 	if (!res.applied) throw busy;
 	await start(ctx, first, now);
 }
 
 /** Try everyone not reached yet, once each, except the unconfirmed. */
-export const retryBroadcast = (ctx: BroadcastContext, id: string, now: Date) => restart(ctx, { id, after: -1, retry: true }, now);
+export const retryBroadcast = (ctx: BroadcastContext, id: string, now: Date) => restart(ctx, { id, after: -1, retry: now.toISOString() }, now);
 
 /** Send again to one unconfirmed person, on an organizer's word that it's all right if it arrives twice. */
 export async function resendTo(ctx: BroadcastContext, id: string, key: string, now: Date) {
 	const row = await ctx.storage.broadcastRecipients.get(rowId(id, key));
 	if (row?.errorCode !== UNCONFIRMED) throw GatheringError.conflict("That person's status has changed. Check it before sending again.");
-	await restart(ctx, { id, after: row.order - 1, until: row.order }, now);
-	// Only now, so a run already under way can't pick it up as well.
-	await ctx.storage.broadcastRecipients.updateIf(rowId(id, key), {
-		where: { errorCode: UNCONFIRMED },
-		set: { status: "pending", errorCode: null, detail: null, attempts: 0 },
-	});
+	await restart(ctx, { id, after: row.order - 1, until: row.order, again: row.updatedAt }, now);
 }
 
 // ── Batches ──
@@ -245,7 +255,8 @@ export async function resendTo(ctx: BroadcastContext, id: string, key: string, n
 export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () => Date = () => new Date()): Promise<void> {
 	const parsed = v.safeParse(task, data);
 	if (!parsed.success) return;
-	const { id, until, retry, __emdash } = parsed.output;
+	const { __emdash, ...current } = parsed.output;
+	const { id, until } = current;
 	const { broadcasts } = ctx.storage;
 	const started = clock();
 	const claim = await claimRun(broadcasts as StorageCollection<Broadcast>, id, started);
@@ -269,7 +280,7 @@ export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () =
 			set: { runId: null, runHeartbeatAt: null, batchAt: clock().toISOString(), phase: more ? "sending" : null, ...(settledFor ? { stopped: result!.stopped } : {}) },
 		});
 		if (result?.more && held.applied) {
-			await schedule(ctx, { id, after: result.cursor, ...(until === undefined ? {} : { until }), ...(retry ? { retry } : {}) }, clock());
+			await schedule(ctx, { ...current, after: result.cursor }, clock());
 		}
 	}
 }
@@ -283,19 +294,22 @@ interface Batch {
 	putOff?: boolean;
 }
 
-async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task, elapsed: () => number, clock: () => Date): Promise<Batch> {
+async function sendRows(ctx: BroadcastContext, { id, after, until, retry, again }: Task, elapsed: () => number, clock: () => Date): Promise<Batch> {
 	const rows = ctx.storage.broadcastRecipients;
 	const broadcast = await ctx.storage.broadcasts.get(id);
 	const page = await rows.query({
 		where: {
 			broadcastId: id,
-			status: retry ? { in: ["pending", "failed"] } : "pending",
+			status: retry || again ? { in: ["pending", "failed"] } : "pending",
 			order: { gt: after, ...(until === undefined ? {} : { lte: until }) },
 		},
 		orderBy: { order: "asc" },
 		limit: 50,
 	});
-	const todo = page.items.map((i) => i.data).filter((r) => r.errorCode !== UNCONFIRMED);
+	const todo = page.items.map((i) => i.data).filter((r) => {
+		if (r.errorCode === UNCONFIRMED) return r.updatedAt === again;
+		return r.status === "pending" || (retry !== undefined && r.updatedAt < retry);
+	});
 	const end = (stopped: string | null) => ({ cursor: after, more: false, stopped });
 	if (!broadcast || !page.items.length) return end(null);
 	if (!todo.length) return { cursor: page.items.at(-1)!.data.order, more: page.hasMore, stopped: null };
@@ -311,6 +325,8 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 	let outcome: BroadcastRecipient[] = [];
 	const save = (next: BroadcastRecipient[]) => rows.putMany(next.map((data) => ({ id: rowId(id, data.broadcastId === id ? data.key : data.did!), data })));
 	let stopped: string | null = null;
+	/** Why this batch broke off before the next person, through no fault of theirs. */
+	let trouble: string | null = null;
 	let sentAll = true;
 	for (const row of todo) {
 		if (sender.cost(row) > left || elapsed() > SEND_MS) {
@@ -318,13 +334,13 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 			break;
 		}
 		left -= sender.cost(row);
+		const before = { ...row };
 		const ready = await sender.prepare(row);
 		// Too late to hear back from a send, or even past this run's lease, with another run on this row.
 		if (elapsed() > CLAIM_MS) {
-			sentAll = false;
+			trouble = TOO_SLOW;
 			break;
 		}
-		cursor = row.order;
 		let result: SendResult;
 		if ("ok" in ready) result = ready;
 		else {
@@ -333,18 +349,20 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 			await save([...outcome, ...ready.save, unconfirmed]);
 			outcome = [];
 			result = await sender.send(row);
-			if (!result.ok && result.code === "NOT_CONFIGURED") {
-				// The site's problem: it doesn't use up one of this person's attempts.
-				outcome = [row];
-				stopped = result.code;
-				break;
-			}
 			if (!result.ok && result.maybeSent) {
+				cursor = row.order;
 				outcome = [{ ...unconfirmed, attempts: row.attempts + 1, detail: `${UNCONFIRMED_DETAIL} (${result.code})` }];
 				stopped = result.code;
 				break;
 			}
 		}
+		if (!result.ok && (result.code === TOO_SLOW || result.code === "NOT_CONFIGURED" || BAD_SESSION.test(result.code))) {
+			// Back as they were, with no attempt used up.
+			if (!("ok" in ready)) outcome.push(before);
+			trouble = result.code;
+			break;
+		}
+		cursor = row.order;
 		const final = giveUpAfterAttempts(row, result);
 		outcome.push(settled(row, final, clock().toISOString()));
 		if (!final.ok && final.retryable) {
@@ -353,9 +371,12 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry }: Task
 		}
 	}
 	if (outcome.length) await save(outcome);
-	if (stopped !== null && broadcast.channel === "dm" && BAD_SESSION.test(stopped)) await forgetSession(ctx.kv);
-	if (!sentAll && cursor === after) return { ...end("TOO_SLOW"), putOff: true };
-	return { cursor, more: stopped === null && (!sentAll || page.hasMore), stopped };
+	if (trouble === "NOT_CONFIGURED") stopped = trouble;
+	const nobody = stopped === null && cursor === after && (trouble !== null || !sentAll);
+	const more = stopped === null && !nobody && (trouble !== null || !sentAll || page.hasMore);
+	if (broadcast.channel === "dm" && (!more || (trouble !== null && trouble !== TOO_SLOW))) await forgetSession(ctx.kv);
+	if (nobody) return { ...end(trouble ?? TOO_SLOW), putOff: true };
+	return { cursor, more, stopped };
 }
 
 type Failure = Extract<SendResult, { ok: false }>;
@@ -397,7 +418,10 @@ async function dmSender(
 ): Promise<Sender | { stopped: string; putOff: boolean }> {
 	const config = await dmConfig(ctx);
 	if (!config || !ctx.http) return { stopped: "NOT_CONFIGURED", putOff: false };
-	const http = limited(ctx.http, left);
+	let refused = false;
+	const http = limited(ctx.http, left, () => (refused = true));
+	/** A request that never went out says nothing about the person. */
+	const slow = (): Failure => ({ ok: false, code: TOO_SLOW, retryable: true });
 	// Two settings, the saved session, the appview, and the rows it leads to.
 	let setup = 5;
 	let session = await savedSession(ctx.kv, config, clock());
@@ -430,7 +454,7 @@ async function dmSender(
 			let did = dids.get(row.handle);
 			if (!did) {
 				const resolved = await resolveHandle(http, signedInAs, row.handle);
-				if (!resolved.ok) return resolved;
+				if (!resolved.ok) return refused ? slow() : resolved;
 				did = resolved.did;
 				const taken = reachedBy.has(did) ? null : await rows.get(accountId(did));
 				if (taken) reachedBy.set(did, taken.key);
@@ -441,6 +465,9 @@ async function dmSender(
 			reachedBy.set(did, row.key);
 			return { found: { did }, save: [{ ...row, did, broadcastId: `reached:${row.broadcastId}` }] };
 		},
-		send: (row) => sendDm(http, signedInAs, row.did!, body),
+		async send(row) {
+			const result = await sendDm(http, signedInAs, row.did!, body);
+			return refused && !result.ok ? slow() : result;
+		},
 	};
 }

@@ -29,10 +29,10 @@ beforeEach(() => {
 	resolves = {};
 	signIns = 0;
 	onSignIn = () => Response.json({ did: "did:plc:sender", accessJwt: "very-secret-token" });
-	clock = 0;
+	vi.useFakeTimers({ toFake: ["Date"] });
 	onEmail = () => {};
 	onDm = () => undefined;
-	w.settings = { dmHandle: "events.example", dmAppPassword: "app-pass" };
+	w.settings = { dmHandle: "events.example", dmAppPassword: "abcd-efgh-ijkl-mnop" };
 	w.email = {
 		async send({ to }) {
 			onEmail(to);
@@ -66,7 +66,7 @@ async function runTasks(run: (data: unknown) => Promise<void> = batch): Promise<
 	let runs = 0;
 	while (world.tasks.size) {
 		const [name, task] = [...world.tasks].sort((a, b) => a[1].at.localeCompare(b[1].at))[0]!;
-		clock = Math.max(clock, Date.parse(task.at));
+		time.now = Math.max(time.now, Date.parse(task.at));
 		if (++runs > 500) throw new Error("the batches never end");
 		try {
 			await run(task.data);
@@ -74,34 +74,27 @@ async function runTasks(run: (data: unknown) => Promise<void> = batch): Promise<
 		} catch {
 			const retries = task.data.__emdash?.retryCount ?? 0;
 			if (retries >= 5) world.tasks.delete(name);
-			else world.tasks.set(name, { at: new Date(clock + 60_000 * 2 ** retries).toISOString(), data: { ...task.data, __emdash: { retryCount: retries + 1 } } });
+			else world.tasks.set(name, { at: new Date(time.now + 60_000 * 2 ** retries).toISOString(), data: { ...task.data, __emdash: { retryCount: retries + 1 } } });
 		}
 	}
+	time.now += 1000;
 	return runs;
 }
 
-let clock = 0;
-async function atClock<T>(run: () => Promise<T>): Promise<T> {
-	const { now } = Date;
-	const Real = globalThis.Date;
-	clock ||= now();
-	globalThis.Date = class extends Real {
-		constructor(...args: [] | [number]) {
-			super(...((args.length ? args : [clock]) as [number]));
-		}
-		static override now = () => clock;
-	} as DateConstructor;
-	try {
-		return await run();
-	} finally {
-		globalThis.Date = Real;
-	}
-}
+/** The time everywhere: it stands still unless a test moves it. */
+const time = {
+	get now() {
+		return Date.now();
+	},
+	set now(ms: number) {
+		vi.setSystemTime(ms);
+	},
+};
 
 /** One scheduled batch, within Cloudflare's limits. */
 async function batch(data: unknown, around?: (call: () => unknown) => unknown) {
 	const made: string[] = [];
-	await atClock(() => cron.handler({ name: "t", data, scheduledAt: "t" }, counting(world.ctx() as Record<string, any>, made, around) as never));
+	await cron.handler({ name: "t", data, scheduledAt: "t" }, counting(world.ctx() as Record<string, any>, made, around) as never);
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
 }
 
@@ -122,6 +115,8 @@ const rows = async (): Promise<BroadcastRecipient[]> =>
 	(await world.storage.broadcastRecipients.query({ orderBy: { order: "asc" }, limit: 100 })).items.map((i) => i.data).filter((r) => !r.broadcastId.startsWith("reached:"));
 const statuses = async () => (await rows()).map((r) => r.errorCode ?? r.status);
 const refresh = (s: Screen) => s.press("Refresh");
+
+afterEach(() => void vi.useRealTimers());
 
 describe("sending", () => {
 	it("sends only from scheduled batches, to everyone once, and says when it's done", async () => {
@@ -175,10 +170,10 @@ describe("sending", () => {
 	});
 
 	it("starts no send late in a batch", async () => {
-		onEmail = () => void (clock += 6000);
+		onEmail = () => void (time.now += 6000);
 		await sendMessage({ extras: addresses(8).join("\n") });
 		const [task] = [...world.tasks.values()];
-		clock = Date.parse(task!.at);
+		time.now = Date.parse(task!.at);
 		world.tasks.clear();
 		await batch(task!.data);
 		expect(delivered).toHaveLength(3);
@@ -209,13 +204,13 @@ describe("two runs at once", () => {
 		world.fetch = async (url, init) => {
 			if (slow && url.includes("resolveHandle")) {
 				slow = false;
-				clock += 11 * 60_000;
+				time.now += 11 * 60_000;
 				if (takenOver) await batch(task!.data);
 			}
 			return fetch!(url, init);
 		};
 		const [task] = [...world.tasks.values()];
-		clock = Date.parse(task!.at);
+		time.now = Date.parse(task!.at);
 		world.tasks.clear();
 		await batch(task!.data);
 		expect(delivered).toEqual(takenOver ? [did(0), did(1)] : [did(0)]);
@@ -223,6 +218,7 @@ describe("two runs at once", () => {
 		expect(world.tasks.size).toBe(takenOver ? 0 : 1);
 		await runTasks();
 		expect(delivered).toEqual([did(0), did(1)]);
+		expect(await statuses()).toEqual(["sent", "sent"]);
 	});
 });
 
@@ -266,7 +262,6 @@ describe("a run that dies", () => {
 				const { settings, email, fetch } = world;
 				Object.assign(reset(), { settings, email, fetch });
 				delivered = [];
-				clock = 0;
 				if (channel === "email") await sendMessage({ extras: addresses(people).join("\n") });
 				else {
 					// Half known only by handle.
@@ -415,7 +410,7 @@ describe("when a service doesn't answer", () => {
 		const real = setTimeout;
 		vi.stubGlobal("setTimeout", (run: () => void, ms: number) =>
 			real(() => {
-				clock += ms;
+				time.now += ms;
 				run();
 			}, 40),
 		);
@@ -465,14 +460,14 @@ describe("when a service doesn't answer", () => {
 		await world.kv.set("state:dmSession", null);
 		const { fetch } = world;
 		world.fetch = (url, init) => {
-			clock += 9000;
+			time.now += 9000;
 			return fetch!(url, init);
 		};
 		resolves = {};
 		const { ctx } = world;
 		world.ctx = () => {
 			const base = ctx.call(world) as any;
-			return { ...base, http: { fetch: (url: string, init: RequestInit) => ((clock += 7000), base.http.fetch(url, init)) } };
+			return { ...base, http: { fetch: (url: string, init: RequestInit) => ((time.now += 7000), base.http.fetch(url, init)) } };
 		};
 		expect(await runTasks()).toBe(6);
 		expect((await on("/broadcasts")).rows[0].status).toBe("Stopped");
@@ -499,11 +494,11 @@ describe("the DM account's session", () => {
 			signIns = 0;
 		};
 		await again();
-		world.settings.dmAppPassword = "another";
+		world.settings.dmAppPassword = "zzzz-yyyy-xxxx-wwww";
 		await runTasks();
 		expect(signIns).toBe(1);
 		await again();
-		clock = Date.now() + 61 * 60_000;
+		time.now = Date.now() + 61 * 60_000;
 		await runTasks();
 		expect(signIns).toBe(1);
 		await again();
@@ -552,7 +547,135 @@ it.each(["No email provider is configured. Install one.", "Error: Email is not c
 	expect(delivered).toEqual(addresses(3));
 });
 
+describe("saved sessions", () => {
+	it("aren't kept for a password someone chose, or after the run", async () => {
+		await invite(9);
+		world.settings.dmAppPassword = "correct horse";
+		await sendMessage({ channel: "dm", audience: "invited" });
+		expect(await world.kv.get("state:dmSession")).toBeNull();
+		await runTasks();
+		expect(delivered).toHaveLength(9);
+		expect(signIns).toBeGreaterThan(2);
+		world.settings.dmAppPassword = "abcd-efgh-ijkl-mnop";
+		await sendMessage({ channel: "dm", audience: "invited", body: "Again" });
+		expect(await world.kv.get("state:dmSession")).toBeTruthy();
+		await runTasks();
+		expect(await world.kv.get("state:dmSession")).toBeNull();
+	});
+
+	it("are replaced when refused partway, at no cost to the people waiting", async () => {
+		await invite(8);
+		await sendMessage({ channel: "dm", audience: "invited" });
+		for (const r of await rows()) await world.storage.broadcastRecipients.put(`${r.broadcastId}:${r.key}`, { ...r, attempts: 2 });
+		let good = true;
+		onDm = () => (delivered.length === 2 && good ? ((good = false), Response.json({ error: "ExpiredToken" }, { status: 400 })) : undefined);
+		await runTasks();
+		expect(delivered).toEqual(Array.from({ length: 8 }, (_, i) => did(i)));
+		expect(await statuses()).toEqual(Array(8).fill("sent"));
+		expect(signIns).toBe(2);
+	});
+});
+
+describe("retrying", () => {
+	it("tries each person once, even when the retry itself dies and resumes", async () => {
+		const tried: string[] = [];
+		onEmail = (to) => {
+			tried.push(to);
+			if (to !== "g2@example.com") throw Object.assign(new Error("odd"), { retryable: false });
+		};
+		const s = await sendMessage({ extras: addresses(5).join("\n") });
+		await runTasks();
+		await refresh(s);
+		await s.press("Retry");
+		tried.length = 0;
+		let calls = 0;
+		await runTasks((data) => batch(data, (call) => (++calls === 9 ? Promise.reject(new Error("dead")) : call())));
+		expect(calls).toBeGreaterThan(12);
+		expect(new Set(tried).size).toBe(tried.length);
+	});
+
+	it("sends no DM it has no time to hear back about", async () => {
+		await invite(2);
+		await sendMessage({ channel: "dm", audience: "invited" });
+		const { fetch } = world;
+		let slow = true;
+		const start = time.now;
+		world.fetch = (url, init) => {
+			if (slow && url.includes("getConvo")) {
+				slow = false;
+				time.now += 22_000;
+			}
+			// Posted, but the answer comes after the batch is over.
+			if (url.includes("sendMessage") && !slow && time.now - start < 30_000 && time.now - start > 20_000) return fetch!(url, init).then(() => Promise.reject(new Error("too late")));
+			return fetch!(url, init);
+		};
+		await runTasks();
+		expect(delivered).toEqual([did(0), did(1)]);
+		expect((await rows()).map((r) => [r.status, r.attempts])).toEqual([["sent", 1], ["sent", 1]]);
+	});
+
+	it("doesn't call a broken-off broadcast finished after sending to one person again", async () => {
+		await sendMessage({ extras: addresses(12).join("\n") });
+		const [task] = [...world.tasks.values()];
+		time.now += 1000;
+		await batch(task!.data);
+		world.tasks.clear();
+		const [{ id, data }] = (await world.storage.broadcastRecipients.query({ orderBy: { order: "asc" } })).items as [{ id: string; data: BroadcastRecipient }];
+		await world.storage.broadcastRecipients.put(id, { ...data, status: "failed", errorCode: UNCONFIRMED });
+		time.now += 21 * 60_000;
+		const s = await (await on("/broadcasts")).press("Open");
+		await s.press("Send again");
+		await runTasks();
+		await refresh(s);
+		expect(s.text).toContain("Stopped partway.");
+		await s.press("Retry");
+		await runTasks();
+		expect(delivered).toHaveLength(13);
+		expect(new Set(delivered).size).toBe(12);
+	});
+
+	it("sends again to one person once, even when that dies after sending", async () => {
+		await sendMessage({ extras: addresses(1).join("\n") });
+		await runTasks();
+		const [{ id, data }] = (await world.storage.broadcastRecipients.query({})).items as [{ id: string; data: BroadcastRecipient }];
+		await world.storage.broadcastRecipients.put(id, { ...data, status: "failed", errorCode: UNCONFIRMED });
+		const s = await (await on("/broadcasts")).press("Open");
+		await s.press("Send again");
+		let died = false;
+		await runTasks((d) => {
+			let dead = false;
+			return batch(d, async (call) => {
+				if (dead) throw new Error("dead");
+				const result = await call();
+				if (delivered.length === 2 && !died) {
+					died = dead = true;
+					throw new Error("dead");
+				}
+				return result;
+			});
+		});
+		expect(await statuses()).toEqual([UNCONFIRMED]);
+		expect(delivered).toHaveLength(2);
+	});
+});
+
 describe("the page", () => {
+	it("keeps the same message's id when it's reviewed again after a send that broke off", async () => {
+		const s = await (await on("/broadcasts")).press("New broadcast");
+		await s.submit("review", { audience: "nobody", extras: "a@example.com", subject: "Hi", body: "Hello" });
+		const { set } = world.kv;
+		world.kv.set = async (key, value) => (value === null ? Promise.reject(new Error("dead")) : set(key, value));
+		await s.press("Send to 1 person");
+		expect(s.problem).toBeDefined();
+		world.kv.set = set;
+		const again = await (await on("/broadcasts")).press("New broadcast");
+		await again.submit("review");
+		await again.press("Send to 1 person");
+		expect(again.toast?.message).toBe("That broadcast was already sent.");
+		await runTasks();
+		expect(delivered).toEqual(["a@example.com"]);
+	});
+
 	it("sends one message once, however often Send is pressed", async () => {
 		const s = await (await on("/broadcasts")).press("New broadcast");
 		await s.submit("review", { audience: "nobody", extras: "a@example.com", subject: "Hi", body: "Hello" });

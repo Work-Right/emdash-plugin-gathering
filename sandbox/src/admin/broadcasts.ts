@@ -40,6 +40,7 @@ interface Draft {
 	subject: string;
 	body: string;
 }
+const MESSAGE = ["channel", "audience", "extras", "subject", "body"] as const;
 const draftKey = (admin: Admin) => `state:broadcastDraft:${admin.user}`;
 const readDraft = (admin: Admin) => admin.kv.get<Draft>(draftKey(admin));
 
@@ -184,6 +185,8 @@ async function history(admin: Admin, view: View<State>): Promise<Block[]> {
 
 function whyStopped(channel: Channel, code: string): string {
 	if (code === "NOT_CONFIGURED") return channel === "email" ? "Stopped: this site has no email provider. Choose one in EmDash's email settings." : "Stopped: the DM account isn't set up in this plugin's settings.";
+	if (code === "STALLED") return "Stopped partway.";
+	if (code === "TOO_SLOW") return "Stopped: the service that sends these is answering too slowly.";
 	if (code === "NOT_SCHEDULED") return "Not started: the site couldn't schedule it.";
 	return `Stopped at ${code}.`;
 }
@@ -280,7 +283,10 @@ export const broadcastsPage: Page<State> = {
 		async review(admin, _s, { values }) {
 			const message = readMessage(values);
 			check(message);
-			await admin.kv.set(draftKey(admin), { id: crypto.randomUUID(), ...message } satisfies Draft);
+			const { id, ...last } = (await readDraft(admin)) ?? { id: crypto.randomUUID() };
+			const same = MESSAGE.every((k) => JSON.stringify(message[k]) === JSON.stringify((last as Partial<Draft>)[k]));
+			// The same message keeps its id: a send that failed partway may already have saved it under that one.
+			if (!same) await admin.kv.set(draftKey(admin), { id: crypto.randomUUID(), ...message } satisfies Draft);
 			return { state: { view: "review" } };
 		},
 		async test(admin, _s, { values }) {

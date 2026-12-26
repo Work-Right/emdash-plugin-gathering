@@ -184,7 +184,9 @@ Built in step 5 (2026-12-25), with these changes:
   EmDash's sandbox drops a request's `signal`, so the batch times them itself.
 - **The DM session is kept for an hour**, because Bluesky limits sign-ins per
   account. It's saved encrypted with a key made from the app password, since
-  EmDash encrypts secret settings but not plugin state.
+  EmDash encrypts secret settings but not plugin state, and only when it looks
+  like a generated app password (one a person chose could be guessed). It's
+  deleted when the run ends.
 - **A batch that reaches nobody** (Bluesky down, sign-ins limited) fails, so
   EmDash runs it again for about half an hour before it shows as stopped.
 - **800 people** at most, from at most 800 invites, registrations and waitlist
