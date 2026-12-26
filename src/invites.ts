@@ -5,8 +5,25 @@ import { type Invite, type InviteKind, queryAll } from "./storage.js";
 
 export const HANDLE_RE = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/;
 
+/** Longest handle or DID an invite takes; the npm plugin's route refuses longer ones too. */
+const ENTRY_MAX = 300;
+
 export function inviteId(kind: InviteKind, key: string): string {
 	return `${kind}:${key}`;
+}
+
+/** Pasted text → entries: one per line, commas and spaces fine. */
+export function parseEntries(text: string): string[] {
+	return text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+}
+
+/** An invite for one pasted handle or DID, or null when it's neither. */
+function toInvite(kind: InviteKind, entry: string, now: string): { key: string; invite: Invite } | null {
+	if (entry.length > ENTRY_MAX) return null;
+	const asDid = isDid(entry);
+	const key = asDid ? entry : normalizeHandle(entry);
+	if (!asDid && !HANDLE_RE.test(key)) return null;
+	return { key, invite: { kind, handle: asDid ? null : key, did: asDid ? key : null, createdAt: now } };
 }
 
 /**
@@ -24,22 +41,45 @@ export async function addInvites(
 	for (const raw of entries) {
 		const trimmed = raw.trim();
 		if (!trimmed) continue;
-		const asDid = isDid(trimmed);
-		const key = asDid ? trimmed : normalizeHandle(trimmed);
-		if (!asDid && !HANDLE_RE.test(key)) {
+		const made = toInvite(kind, trimmed, now);
+		if (!made) {
 			skipped.push(trimmed);
 			continue;
 		}
-		const invite: Invite = {
-			kind,
-			handle: asDid ? null : key,
-			did: asDid ? key : null,
-			createdAt: now,
-		};
+		const { key, invite } = made;
 		const res = await coll.compareAndSet(inviteId(kind, key), null, invite);
 		(res.applied ? added : skipped).push(key);
 	}
 	return { added, skipped };
+}
+
+/**
+ * `addInvites` in two storage calls however many entries there are, for the
+ * sandboxed build, where every call counts against Cloudflare's limit. Not
+ * atomic: an invite someone else adds, and a guest uses, between the two calls
+ * would lose its DID pin. The guest gets it back on their next visit.
+ */
+export async function addInvitesBatch(
+	coll: StorageCollection<Invite>,
+	kind: InviteKind,
+	entries: string[],
+	now: string,
+): Promise<{ added: string[]; skipped: string[] }> {
+	const fresh = new Map<string, { key: string; invite: Invite }>();
+	const skipped: string[] = [];
+	for (const raw of entries) {
+		const entry = raw.trim();
+		if (!entry) continue;
+		const made = toInvite(kind, entry, now);
+		if (!made || fresh.has(inviteId(kind, made.key))) skipped.push(made?.key ?? entry);
+		else fresh.set(inviteId(kind, made.key), made);
+	}
+	for (const id of (await coll.getMany([...fresh.keys()])).keys()) {
+		skipped.push(fresh.get(id)!.key);
+		fresh.delete(id);
+	}
+	if (fresh.size > 0) await coll.putMany([...fresh].map(([id, { invite }]) => ({ id, data: invite })));
+	return { added: [...fresh.values()].map((f) => f.key), skipped };
 }
 
 export async function removeInvite(coll: StorageCollection<Invite>, id: string): Promise<boolean> {

@@ -391,7 +391,7 @@ Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin
 
 ### The sandboxed build
 
-`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it only serves the guest routes: `me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`. It never goes into the npm package, and changes nothing for sites using that.
+`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it has the guest routes (`me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`) and the admin pages for invites, registrations and the form. It never goes into the npm package, and changes nothing for sites using that.
 
 ```sh
 cd sandbox
@@ -403,6 +403,12 @@ pnpm typecheck
 It runs the same handlers from `src/routes/`, with two differences for the site calling it:
 - **Answers are wrapped.** EmDash's own envelope is the same, but `data` holds `{ ok: true, data }`, or `{ ok: false, error: { code, status, message, details? } }` for a refusal. Check `ok`: a refusal arrives as HTTP 200, because sandboxed routes can't set a status. EmDash's own checks, like a missing sign-in, still answer 401.
 - **`siteGuests` is a plugin setting** ("Accept guests signed in by the site"), off by default, instead of an option in `astro.config.mjs`.
+
+Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pages can't:
+- **Invites** are added at most 200 at a time.
+- **CSV** is shown as text to copy into a file, in parts when it's long, because these pages can't download files.
+- **The deadline** is typed as a date, a time and a UTC offset, because these pages don't know the organizer's time zone.
+- **Questions** are edited one at a time, and each save is live at once if the form is active.
 
 ## Releasing
 

@@ -171,11 +171,20 @@ lives in buildtreat:
   `docs/superpowers/specs/2026-12-22-sandboxed-registry-design.md`; upstream
   gaps are in `docs/upstream-emdash.md`.
 - **`sandbox/` is that build so far**: a private workspace package with the
-  guest routes only. `src/plugin.ts` lists the routes; `src/route.ts` wraps the
+  guest routes and the invites, registrations and form admin pages.
+  `src/plugin.ts` lists the routes; `src/route.ts` wraps the
   shared handlers (results as data, snake_case collection names, `siteGuests`
   from settings). Its storage must match `STORAGE`, and a test checks. Keep
   every route at 25 bridge calls or fewer (`tests/limits.test.ts`): Cloudflare
   stops a request at 30, and the local runner doesn't.
+- **`sandbox/src/admin/` is one route for every admin page** (`route.ts`, Block
+  Kit). `PAGES` gives each page its minimum role, checked before any storage
+  call; EmDash only checks `content:edit_any`. Buttons and forms carry the
+  page's state, which is untrusted input. Refuse by throwing `GatheringError`,
+  and keep a refused form's `block_id` so EmDash keeps what was typed. EmDash
+  replaces the page with an error over 2,000 values, 256 KB, or 64 KB in one
+  string: `tests/admin.test.ts` runs every answer through its validator.
+  Form editing (`src/forms/edit.ts`) is shared with the React builder.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
   - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)

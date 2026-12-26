@@ -3,6 +3,7 @@ import { Badge, Button, InputArea } from "@cloudflare/kumo";
 import { Trash } from "@phosphor-icons/react";
 import * as React from "react";
 
+import { parseEntries } from "../invites.js";
 import { call, messageOf, ROLE } from "./api.js";
 import { EmptyState, ErrorBanner, formatDateTime, Loading, PageHeader, RequireRole, StatusNote } from "./ui.js";
 
@@ -30,11 +31,6 @@ interface WaitlistEntry {
 interface WaitlistData {
 	entries: WaitlistEntry[];
 	counts: { waiting: number; promoted: number };
-}
-
-/** Pasted text → entries: one per line, commas and spaces fine. */
-export function parseEntries(text: string): string[] {
-	return text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 }
 
 function Invites() {

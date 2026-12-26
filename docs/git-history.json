@@ -1,5 +1,21 @@
 [
   {
+    "hash": "1ae217ed7c3a982cebf0cb78ddc7120ecd98191e",
+    "short_hash": "1ae217e",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T21:26:40-08:00",
+    "message": "fix(EPG-22): give repeated buttons their own ids; document the admin pages\n\nEmDash uses action_id as the React key, so navigation buttons sharing one\ncould leave stale buttons on screen.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 6
+  },
+  {
+    "hash": "d45e2fac7bacb83b099b7438739ce2f0ba4827bf",
+    "short_hash": "d45e2fa",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T21:09:32-08:00",
+    "message": "Merge remote-tracking branch 'origin/main' into EPG-21-admin-fixes",
+    "files_changed": 0
+  },
+  {
     "hash": "e977f47912e60fa9f4d66e7cf0a51c150510dac1",
     "short_hash": "e977f47",
     "author": "Bryan Guffey",
