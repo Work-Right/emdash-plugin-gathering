@@ -157,7 +157,7 @@ async function editor(admin: Admin, view: View<State>): Promise<Block[]> {
 		),
 		{ type: "fields", fields: [{ label: "DID", value: registration.did }, ...agreements.slice(0, 50).map((q) => ({ label: q.label, value: accepted(q, registration) }))] },
 		...(count > 1 ? [note(`Part ${index + 1} of ${count}. Save each part before moving to another.`)] : []),
-		...(questions.some((q) => q.condition) ? [note("Answers to questions this guest wouldn't be shown are dropped when you save.")] : []),
+		...(allFields(form).some((q) => q.condition) ? [note("Answers to questions this guest wouldn't be shown are dropped when you save.")] : []),
 		...(stale ? [banner("These answers or the form have changed since you opened them.", undefined, "alert"), actions(go(view, "Load the latest version", rest))] : []),
 		{
 			type: "form",

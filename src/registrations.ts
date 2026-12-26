@@ -86,7 +86,8 @@ export async function declineRegistration(
  *
  * `only` is for an editor that shows a long form in parts: problems with other
  * questions don't block the save, and their stored answers stay exactly as
- * they are. `pending` lists those problems.
+ * they are, unless this save hides the question: hidden answers are always
+ * dropped. `pending` lists those problems.
  */
 export async function editRegistration(
 	coll: Coll,

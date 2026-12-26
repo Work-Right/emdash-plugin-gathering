@@ -361,6 +361,8 @@ describe("registrations", () => {
 		]);
 		await storage.registrations.put(ALICE, registration(ALICE, { answers: { beds: "two" } }));
 		const s = await (await on("/registrations")).press("Edit");
+		// The question a save could hide is in the other part, so the warning has to be here too.
+		expect(s.text).toContain("are dropped when you save");
 		await s.submit("save", { "a:travel": "Fly" });
 		expect(s.problem).toBe("Phone: Required.");
 		await s.submit("save", { "a:travel": "Fly", "a:phone": "1" });
