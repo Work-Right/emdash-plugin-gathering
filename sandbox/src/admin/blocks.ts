@@ -7,7 +7,13 @@ export type Option = { label: string; value: string };
 
 export const header = (text: string): Block => ({ type: "header", text });
 export const note = (text: string): Block => ({ type: "context", text });
-export const actions = (...elements: ActionElement[]): Block => ({ type: "actions", elements });
+/** EmDash tells the elements of a row apart by `action_id`, so ones that do the same thing are numbered. */
+export const actions = (...elements: ActionElement[]): Block => ({
+	type: "actions",
+	elements: elements.map((el, i) => ("action_id" in el && elements.slice(0, i).some((e) => "action_id" in e && e.action_id === el.action_id) ? { ...el, action_id: `${el.action_id}#${i}` } : el)),
+});
+/** The action behind an `action_id` that `actions` may have numbered. */
+export const actionName = (action_id: string) => action_id.replace(/#\d+$/, "");
 export const banner = (title: string, description?: string, variant: "error" | "alert" = "error"): Block => ({
 	type: "banner",
 	variant,

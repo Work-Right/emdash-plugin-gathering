@@ -174,6 +174,19 @@ Block Kit link can't send the header private routes need, so the spike has to
 find a way to download it. If there isn't one, the page shows the rows and the
 site-side route remains.
 
+Built in step 4 (2026-12-25) for invites, registrations and the form:
+
+- There is no way to download a file, so the CSV is shown in a text box to copy,
+  in parts of at most 60 KB (EmDash refuses a string over 64 KB). The sandboxed
+  build has no site-side CSV route.
+- Invites go in 200 at a time, in two storage calls.
+- The deadline takes a UTC offset: these pages can't read the browser's time zone.
+- Buttons and forms carry the page's state. The server checks it, along with the
+  role, on every request. Form saves check the revision, so two organizers can't
+  overwrite each other.
+- EmDash replaces the whole page with an error past 2,000 values or 256 KB, so
+  lists show 50 rows and long answer forms are split.
+
 ## Spike
 
 Throwaway code on a scratch Cloudflare EmDash site with the real sandbox

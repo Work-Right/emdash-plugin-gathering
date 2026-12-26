@@ -58,6 +58,11 @@ async function send(input: unknown, ...who: [user?: unknown]): Promise<BlockResp
 	const response = await adminRoute({ input, request: { url: "https://x.test/", method: "POST", headers: {} }, user } as unknown as SandboxedRouteContext, ctx);
 	const pages = Object.keys(PAGES).filter((p) => p.startsWith("/"));
 	expect(validateBlockResponse(JSON.parse(JSON.stringify(response)), { pluginPagePaths: pages, allowedImageHosts: [] }).errors).toEqual([]);
+	for (const block of response.blocks) {
+		// EmDash uses these as React keys: repeats leave stale buttons on screen.
+		const ids = block.type === "actions" ? block.elements.map((e) => ("action_id" in e ? e.action_id : "")) : [];
+		expect(new Set(ids).size, ids.join(" ")).toBe(ids.length);
+	}
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
 	return response;
 }

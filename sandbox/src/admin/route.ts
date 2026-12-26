@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { GatheringError } from "../../../src/errors.js";
 import { object, record } from "../../../src/validation.js";
 import { sandboxStorage } from "../route.js";
-import { banner, type Block, type BlockResponse, fits } from "./blocks.js";
+import { actionName, banner, type Block, type BlockResponse, fits } from "./blocks.js";
 import { formPage } from "./form.js";
 import { invitesPage } from "./invites.js";
 import { ADMIN, type Admin, GO, type Outcome, type Page, type Values, type View } from "./page.js";
@@ -85,7 +85,8 @@ export async function adminRoute(route: SandboxedRouteContext, ctx: PluginContex
 		const submitted = input.type === "form_submit";
 		const from = unpack(submitted ? input.block_id : input.value);
 		const known = v.safeParse(page.state, from?.s);
-		const run = input.action_id === GO ? async () => ({}) : own(page.actions, input.action_id);
+		const name = input.action_id && actionName(input.action_id);
+		const run = name === GO ? async () => ({}) : own(page.actions, name);
 		if (!from || !known.success || !run) problem = STALE;
 		else {
 			state = known.output;
