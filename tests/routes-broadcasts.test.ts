@@ -207,6 +207,28 @@ describe("email broadcasts", () => {
 		expect(res.message).toBe("Sent 1. 1 failed.");
 	});
 
+	it("with a sandboxed provider, skips a marked refusal and stops at a marked retryable failure", async () => {
+		const s = setup();
+		await seed(s);
+		const failure = (marker: string) => new Error(`Plugin comail:0.2.0 hook email:deliver failed: ${marker}`);
+		s.email.send.mockImplementation(async (m) => {
+			if (m.to === "alice@example.com") throw failure("[email-error/1 code=INVALID_REQUEST retryable=false] bad address");
+			if (m.to === "y@example.com") throw failure("[email-error/1 code=RATE_LIMITED retryable=true] slow down");
+			s.mail.push(m);
+		});
+		const extras = ["x@example.com", "y@example.com", "z@example.com"];
+		const res = await s.broadcasts.send(s.ctx({ channel: "email", audience: "confirmed", extras, subject: "S", body: "B" }));
+		expect(res.run).toEqual({ sent: 1, failed: 1, stopped: "RATE_LIMITED" });
+		expect(s.mail.map((m) => m.to)).toEqual(["x@example.com"]);
+		const { broadcast } = await s.broadcasts.get(s.ctx({ id: res.id }));
+		expect(broadcast.recipients.map((r) => [r.email, r.status, r.errorCode, r.detail])).toEqual([
+			["alice@example.com", "failed", "INVALID_REQUEST", "bad address"],
+			["x@example.com", "sent", null, null],
+			["y@example.com", "pending", "RATE_LIMITED", "slow down"],
+			["z@example.com", "pending", null, null],
+		]);
+	});
+
 	it("validates before snapshotting", async () => {
 		const s = setup();
 		await seed(s);

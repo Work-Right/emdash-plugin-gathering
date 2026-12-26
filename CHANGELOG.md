@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The package loads once installed from npm: `dist/` is compiled with `tsc` (both entries, the admin one with `jsx: "react-jsx"`) with type declarations and source maps, and `exports` points there instead of raw `.ts` (#13).
 
 ### Added
+- Broadcasts understand errors from sandboxed email plugins. EmDash's sandboxes drop `code` and `retryable`, so a plugin can put them at the start of the message (`[email-error/1 code=… retryable=false] …`). One refused address then fails that recipient instead of stopping the run. See README "Broadcasts" (EPG-18).
 - `pnpm smoke`: packs the tarball, installs it in a scratch `node_modules`, and loads both entries by package name in plain Node. CI runs it on every PR (#13).
 - A tag-triggered npm release workflow with trusted publishing and provenance; see README "Releasing" (#13).
 

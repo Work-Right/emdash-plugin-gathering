@@ -35,13 +35,34 @@ export function emailOf(form: FormDefinition, registration: Registration): strin
 }
 
 /**
+ * The marker a sandboxed email plugin puts first in its error message, since
+ * EmDash's sandboxes keep the message but drop `code` and `retryable`:
+ * `[email-error/1 code=INVALID_REQUEST retryable=false] bad address`.
+ * Format documented in the README.
+ *
+ * Only what the sandboxes put in front is accepted before it, as captured on
+ * EmDash 1.8.0: "Plugin <id>:<version> hook email:deliver failed: " (Node,
+ * dev) and the error's class name, "ComailError: " (Cloudflare). These track
+ * EmDash's wording: if it changes, marked errors count as plain ones and stop
+ * the run until this is updated. Anything looser would believe a marker in a
+ * mail server's reply, which EmDash's own SMTP provider quotes in its errors.
+ *
+ * Known gap: a provider that throws a server's text with nothing in front
+ * can't be told apart from a real marker. The server could then affect only
+ * how its own refusal is recorded and whether the run goes on.
+ */
+const MARKED_ERROR_RE =
+	/^(?:Plugin [^\[\]\r\n]{1,150} hook email:deliver failed: )?(?:[A-Za-z]{0,60}Error: )?\[email-error\/1 code=([A-Za-z0-9_.-]{1,64}) retryable=(true|false)\](?: ([\s\S]*))?$/;
+
+/**
  * Send one email through EmDash's pipeline (`ctx.email`, `email:send`
  * capability). The plugin never sees the transport: `send()` resolves on
  * delivery and throws otherwise, so there is no message id.
  *
  * No provider (or the provider vanishing mid-run) is NOT_CONFIGURED and
- * retryable, so a broadcast stops. A thrown error is retryable unless the provider sets `retryable: false`
- * on it (a per-recipient refusal); a string `code` on the error is kept.
+ * retryable, so a broadcast stops. A thrown error is retryable unless the
+ * provider says otherwise (a per-recipient refusal): with `retryable: false`
+ * on the error, or with a marker in its message when the error has no `code`.
  */
 export async function sendEmail(email: EmailAccess | undefined, message: EmailMessage): Promise<SendResult> {
 	// No provider is a site problem, not this recipient's: stop the run.
@@ -53,11 +74,14 @@ export async function sendEmail(email: EmailAccess | undefined, message: EmailMe
 		const e = (error ?? {}) as { name?: unknown; code?: unknown; retryable?: unknown; message?: unknown };
 		const detail = typeof e.message === "string" ? e.message : String(error);
 		if (e.name === "EmailNotConfiguredError") return { ok: false, code: "NOT_CONFIGURED", retryable: true, detail };
-		return {
-			ok: false,
-			code: typeof e.code === "string" && e.code ? e.code : "SEND_FAILED",
-			retryable: e.retryable !== false,
-			detail,
-		};
+		const code = typeof e.code === "string" && e.code ? e.code : null;
+		const own = { code: code ?? "SEND_FAILED", retryable: e.retryable !== false };
+		const marked = MARKED_ERROR_RE.exec(detail);
+		if (!marked) return { ok: false, ...own, detail };
+		const [, markedCode, markedRetryable, text] = marked;
+		// Go by `code`, not `retryable`: Cloudflare's sandbox can keep `retryable: true` while dropping `code`.
+		const result = code ? own : { code: markedCode!, retryable: markedRetryable === "true" };
+		// Nothing after the marker: show the whole message rather than a blank reason.
+		return { ok: false, ...result, detail: text?.trim() ? text : detail };
 	}
 }
