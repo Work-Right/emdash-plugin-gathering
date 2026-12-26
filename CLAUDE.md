@@ -170,6 +170,12 @@ lives in buildtreat:
   routes. A sandboxed registry build is designed in
   `docs/superpowers/specs/2026-12-22-sandboxed-registry-design.md`; upstream
   gaps are in `docs/upstream-emdash.md`.
+- **`sandbox/` is that build so far**: a private workspace package with the
+  guest routes only. `src/plugin.ts` lists the routes; `src/route.ts` wraps the
+  shared handlers (results as data, snake_case collection names, `siteGuests`
+  from settings). Its storage must match `STORAGE`, and a test checks. Keep
+  every route at 25 bridge calls or fewer (`tests/limits.test.ts`): Cloudflare
+  stops a request at 30, and the local runner doesn't.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
   - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)
@@ -245,6 +251,7 @@ pnpm test        # vitest
 pnpm typecheck   # tsc --noEmit
 pnpm build       # tsc -p tsconfig.build.json → dist/
 pnpm smoke       # pack + load both entries from the tarball in plain Node
+cd sandbox && pnpm build && pnpm check-size && pnpm test && pnpm typecheck  # the registry build
 # No deploy: a vX.Y.Z tag publishes to npm (release.yml). See README "Releasing".
 ```
 

@@ -1,0 +1,7 @@
+# `sandbox` is the EmDash registry build. It is private and never goes to npm.
+packages:
+  - sandbox
+allowBuilds:
+  esbuild: true
+  sharp: false
+  workerd: true

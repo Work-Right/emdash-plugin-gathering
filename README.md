@@ -389,6 +389,21 @@ Route handlers are plain functions over `RouteContext`:
 
 Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin`). Their tests in `tests/admin/` run under jsdom with `@testing-library/react`. Like plugin-forms' tests, they use a DOM stand-in for kumo (`tests/admin/setup.tsx`) and a stubbed EmDash API (`tests/admin/harness.ts`).
 
+### The sandboxed build
+
+`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it only serves the guest routes: `me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`. It never goes into the npm package, and changes nothing for sites using that.
+
+```sh
+cd sandbox
+pnpm build && pnpm check-size   # sandbox/dist, against the registry's size limits
+pnpm test                       # runs the built plugin in EmDash's own sandbox runner
+pnpm typecheck
+```
+
+It runs the same handlers from `src/routes/`, with two differences for the site calling it:
+- **Answers are wrapped.** EmDash's own envelope is the same, but `data` holds `{ ok: true, data }`, or `{ ok: false, error: { code, status, message, details? } }` for a refusal. Check `ok`: a refusal arrives as HTTP 200, because sandboxed routes can't set a status. EmDash's own checks, like a missing sign-in, still answer 401.
+- **`siteGuests` is a plugin setting** ("Accept guests signed in by the site"), off by default, instead of an option in `astro.config.mjs`.
+
 ## Releasing
 
 1. Bump `version` in `package.json` and `VERSION` in `src/index.ts` (a test fails if they differ), and move the `CHANGELOG.md` entries under the new version.
