@@ -17,7 +17,7 @@ adds a little to both the CPU and the time. Cloudflare's limits for a run are
 | Who's coming: 199 cards, no profiles cached | 10 ms | 13 | 0.5 s | Pass |
 | `me`, `register`, `decline`, `waitlist/join` | 4 ms | 9 | 0.4 s | Pass |
 | Every admin page and widget, with a 200-question form | 16 ms | 11 | 0.4 s | Pass |
-| CSV: 501 lines in 14 parts | 14 ms | 3 | 0.1 s | Pass |
+| CSV: 501 lines in 14 parts | 14 ms | 3 | 0.3 s | Pass |
 | Send a broadcast, 800 people known, 449 recipients | 26 ms | 19 | 1.4 s | Pass |
 | One broadcast batch (8 emails) | 10 ms | 23 | 2.9 s | Pass |
 | Import a photo, 1 MB | 28 ms | 21 | 1.1 s | Pass |
