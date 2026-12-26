@@ -428,6 +428,28 @@
       "created_at": "2026-12-25T18:50:32.872325-08:00",
       "updated_at": "2026-12-25T18:50:32.872325-08:00",
       "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":88}"
+    },
+    {
+      "id": 40,
+      "change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "node_type": "action",
+      "title": "EPG-19: sandbox/ package, wrapper, manifest, tests, CI job",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:56:11.659131-08:00",
+      "updated_at": "2026-12-25T18:56:11.659131-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"a4e2b78\",\"confidence\":90}"
+    },
+    {
+      "id": 41,
+      "change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "node_type": "outcome",
+      "title": "EPG-19: all six routes correct through the real sandbox runner and on a local EmDash site; max 21 bridge calls; 38 KB bundle; eight deliberate breaks caught",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:57:15.632248-08:00",
+      "updated_at": "2026-12-25T18:57:15.632248-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":92}"
     }
   ],
   "edges": [
@@ -837,6 +859,72 @@
       "weight": 1.0,
       "rationale": "Result",
       "created_at": "2026-12-25T18:47:23.991371-08:00"
+    },
+    {
+      "id": 38,
+      "from_node_id": 36,
+      "to_node_id": 37,
+      "from_change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "to_change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T18:56:11.665875-08:00"
+    },
+    {
+      "id": 39,
+      "from_node_id": 36,
+      "to_node_id": 38,
+      "from_change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "to_change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T18:56:11.672140-08:00"
+    },
+    {
+      "id": 40,
+      "from_node_id": 37,
+      "to_node_id": 39,
+      "from_change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "to_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "chosen",
+      "created_at": "2026-12-25T18:56:11.678454-08:00"
+    },
+    {
+      "id": 41,
+      "from_node_id": 38,
+      "to_node_id": 39,
+      "from_change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "to_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected",
+      "created_at": "2026-12-25T18:56:11.684535-08:00"
+    },
+    {
+      "id": 42,
+      "from_node_id": 39,
+      "to_node_id": 40,
+      "from_change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "to_change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implements",
+      "created_at": "2026-12-25T18:56:11.690857-08:00"
+    },
+    {
+      "id": 43,
+      "from_node_id": 40,
+      "to_node_id": 41,
+      "from_change_id": "95fc8e85-f3eb-4f0a-9135-6eeb359b1dca",
+      "to_change_id": "3e5aa3ae-419a-4e77-a7b9-4721008438df",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T18:57:15.639108-08:00"
     }
   ]
 }

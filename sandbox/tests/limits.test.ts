@@ -12,6 +12,8 @@ import { collectionName } from "../src/route.js";
  * KV, settings, HTTP, logs). The local runner doesn't enforce it, so count.
  */
 const MAX_CALLS = 25;
+/** The most a sandboxed site may hold (design spec, "Size caps"). The routes that create these must enforce it. */
+const CAPS = { sections: 200, updates: 200, photos: 500, cards: 500 };
 const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 
 async function world() {
@@ -79,25 +81,26 @@ it("waitlist/join: every write loses a race", async () => {
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
 });
 
-it("sections: 100 sections, 100 updates and 300 photos", async () => {
+it("sections: as many sections, updates and photos as a site may hold", async () => {
 	const w = await world();
 	const row = { title: "T", body: "B", visibility: "invited", createdAt: "t", updatedAt: "t", updatedBy: "u" } as const;
-	for (let i = 0; i < 100; i++) {
-		await w.storage.sections.put(`s${i}`, { ...row, kind: "section", publishedAt: null, position: i });
+	for (let i = 0; i < CAPS.sections; i++) await w.storage.sections.put(`s${i}`, { ...row, kind: "section", publishedAt: null, position: i });
+	for (let i = 0; i < CAPS.updates; i++) {
 		await w.storage.sections.put(`u${i}`, { ...row, kind: "update", publishedAt: "2026-01-01", position: 0 });
 	}
-	for (let i = 0; i < 300; i++) {
-		await w.storage.photos.put(`p${i}`, { sectionId: `s${i % 100}`, alt: "A", width: 1, height: 1, contentType: "image/jpeg", position: i, createdAt: "t" });
+	for (let i = 0; i < CAPS.photos; i++) {
+		await w.storage.photos.put(`p${i}`, { sectionId: `s${i % CAPS.sections}`, alt: "A", width: 1, height: 1, contentType: "image/jpeg", position: i, createdAt: "t" });
 	}
 	const { made, result } = await calls("sections", w);
-	expect(result.data.sections).toHaveLength(100);
+	expect(result.data.sections).toHaveLength(CAPS.sections);
+	expect(result.data.sections.flatMap((s: any) => s.photos)).toHaveLength(CAPS.photos);
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
 });
 
-it("attendees: 200 people and nothing cached", async () => {
+it("attendees: as many cards as a site may hold, and nothing cached", async () => {
 	const w = await world();
 	const handles: Record<string, string> = {};
-	for (let i = 0; i < 200; i++) {
+	for (let i = 0; i < CAPS.cards; i++) {
 		const did = `did:web:guest${i}.example`;
 		handles[did] = `guest${i}.example`;
 		await w.storage.featured.put(did, { blurb: "", shown: true, position: i, updatedAt: "t" });
