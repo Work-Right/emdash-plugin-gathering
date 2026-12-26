@@ -1,5 +1,13 @@
 [
   {
+    "hash": "ef1c1d99cdf502292eaa8b17b11a7d66db4a59aa",
+    "short_hash": "ef1c1d9",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T22:57:48-08:00",
+    "message": "test(EPG-24): cover overlapping imports, and document photo imports\n\nAlso stop suggesting a check that couldn't fail: the picture shown after an\nimport came from the library entry, not from the stored file.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 13
+  },
+  {
     "hash": "1285c0f2514adea78fcbe469e56036bb08e35223",
     "short_hash": "1285c0f",
     "author": "Bryan Guffey",

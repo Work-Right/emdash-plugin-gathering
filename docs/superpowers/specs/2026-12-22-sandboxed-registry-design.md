@@ -90,9 +90,9 @@ Import:
 2. The plugin reads the bytes (`media:bytes:read`) and runs the existing
    `preparePhoto`: type from the signature, metadata stripped, size read from
    the stripped bytes.
-3. It writes the photo row, marked `pending` so nobody sees it, then the bytes
-   as base64 chunks under 1 MB each, then checks they read back. The row goes
-   first so that bytes never exist without a row to find and remove them by.
+3. It writes the bytes as base64 chunks under 1 MB each, checks they read back,
+   then writes the photo row, marked `pending` so nobody sees it. Bytes left
+   without a row by a run that died are found through the import's record.
 4. Only then does it delete the original (`media:write`), confirms the
    delete, and clears `pending`.
 

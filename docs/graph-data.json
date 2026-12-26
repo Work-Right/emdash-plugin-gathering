@@ -736,6 +736,17 @@
       "created_at": "2026-12-25T22:51:20.767403-08:00",
       "updated_at": "2026-12-25T22:51:20.767403-08:00",
       "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"1285c0f\",\"confidence\":88}"
+    },
+    {
+      "id": 68,
+      "change_id": "87aae8b1-eab7-4664-bc47-c142ddb350e1",
+      "node_type": "outcome",
+      "title": "Sandboxed content, photos and who's coming work on real EmDash; delete can only be confirmed at the library entry",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:57:52.113267-08:00",
+      "updated_at": "2026-12-25T22:57:52.113267-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"ef1c1d9\",\"confidence\":90}"
     }
   ],
   "edges": [
