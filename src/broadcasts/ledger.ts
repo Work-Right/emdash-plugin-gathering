@@ -25,7 +25,7 @@ export const RUN_LEASE_MS = 10 * 60 * 1000;
 
 export type ClaimResult = { ok: true; run: string } | { ok: false; reason: "busy" | "missing" };
 
-const rowId = (broadcastId: string, key: string) => `${broadcastId}:${key}`;
+export const rowId = (broadcastId: string, key: string) => `${broadcastId}:${key}`;
 
 /**
  * Insert the broadcast (holding its run) and a pending row per recipient.
@@ -129,17 +129,12 @@ export async function unsentRecipients(
 }
 
 /**
- * Persist one outcome. Success → sent. A hard failure → failed. A
+ * A row with one outcome recorded. Success → sent. A hard failure → failed. A
  * retryable failure stays pending (the run stops there) with its code.
  */
-export async function markRecipient(
-	coll: StorageCollection<BroadcastRecipient>,
-	row: BroadcastRecipient,
-	result: SendResult,
-	now: string,
-): Promise<void> {
+export function settled(row: BroadcastRecipient, result: SendResult, now: string): BroadcastRecipient {
 	const attempts = (row.attempts ?? 0) + 1;
-	const next: BroadcastRecipient = result.ok
+	return result.ok
 		? { ...row, attempts, status: "sent", errorCode: null, detail: null, messageId: result.messageId, updatedAt: now }
 		: {
 				...row,
@@ -149,7 +144,16 @@ export async function markRecipient(
 				detail: result.detail ?? null,
 				updatedAt: now,
 			};
-	await coll.put(rowId(row.broadcastId, row.key), next);
+}
+
+/** Persist one outcome. */
+export async function markRecipient(
+	coll: StorageCollection<BroadcastRecipient>,
+	row: BroadcastRecipient,
+	result: SendResult,
+	now: string,
+): Promise<void> {
+	await coll.put(rowId(row.broadcastId, row.key), settled(row, result, now));
 }
 
 /**

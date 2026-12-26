@@ -75,3 +75,25 @@ export async function profilesFor(http: HttpLike | undefined, dids: string[]): P
 	}
 	return out;
 }
+
+/**
+ * DIDs for up to 25 handles in one call. Only a handle the appview has
+ * verified for that account counts, so no two handles share a DID. Anyone it
+ * doesn't know is left out; this never throws.
+ */
+export async function didsForHandles(http: HttpLike, handles: string[]): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	if (!handles.length) return out;
+	const wanted = new Set(handles.slice(0, PROFILES_BATCH));
+	const query = [...wanted].map((h) => `actors=${encodeURIComponent(h)}`).join("&");
+	try {
+		const res = await http.fetch(`https://${APPVIEW_HOST}/xrpc/app.bsky.actor.getProfiles?${query}`);
+		const body = res.ok ? ((await res.json()) as { profiles?: unknown } | null) : null;
+		for (const p of Array.isArray(body?.profiles) ? (body.profiles as Array<Record<string, unknown> | null>) : []) {
+			if (typeof p?.did === "string" && typeof p.handle === "string" && wanted.has(p.handle.toLowerCase())) out.set(p.handle.toLowerCase(), p.did);
+		}
+	} catch {
+		// The caller falls back to asking for each handle.
+	}
+	return out;
+}

@@ -5,6 +5,7 @@ import { GatheringError } from "../../../src/errors.js";
 import { object, record } from "../../../src/validation.js";
 import { sandboxStorage } from "../route.js";
 import { actionName, banner, type Block, type BlockResponse, fits } from "./blocks.js";
+import { broadcastsPage } from "./broadcasts.js";
 import { formPage } from "./form.js";
 import { invitesPage } from "./invites.js";
 import { ADMIN, type Admin, GO, type Outcome, type Page, type Values, type View } from "./page.js";
@@ -15,6 +16,7 @@ export const PAGES: Record<string, Page<any>> = {
 	"/invites": invitesPage,
 	"/registrations": registrationsPage,
 	"/form": formPage,
+	"/broadcasts": broadcastsPage,
 	"widget:registrations": registrationsWidget,
 };
 
@@ -65,10 +67,13 @@ export async function adminRoute(route: SandboxedRouteContext, ctx: PluginContex
 		return { blocks: [banner(`Only ${page.min >= ADMIN ? "Admins" : "Editors and Admins"} can ${page.what}.`, undefined, "alert")] };
 	}
 
+	const shared = { ...ctx, storage: sandboxStorage(ctx.storage) } as unknown as Admin["ctx"];
 	const admin: Admin = {
-		storage: sandboxStorage(ctx.storage) as unknown as Admin["storage"],
+		storage: shared.storage,
 		kv: ctx.kv as unknown as Admin["kv"],
 		now: new Date().toISOString(),
+		user: route.user!.id,
+		ctx: shared,
 	};
 	let state: unknown = page.start;
 	let done: string | undefined;

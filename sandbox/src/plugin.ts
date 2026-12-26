@@ -3,7 +3,8 @@ import type { SandboxedPlugin } from "emdash/plugin";
 import { createSiteHandlers } from "../../src/routes/site.js";
 import { createVisitorHandlers, declineInput, registerInput, waitlistJoinInput } from "../../src/routes/visitor.js";
 import { adminRoute } from "./admin/route.js";
-import { sandboxRoute } from "./route.js";
+import { type BroadcastContext, HOOK_TIMEOUT_MS, runBatch } from "./broadcasts.js";
+import { sandboxRoute, sandboxStorage } from "./route.js";
 
 const GUEST = "content:read";
 type Options = { siteGuests: boolean };
@@ -12,6 +13,13 @@ const site = (o: Options) => createSiteHandlers({ ...o, bucket: async () => null
 
 /** The registry build: the npm plugin's guest routes and Block Kit admin pages, run by EmDash's sandbox. */
 const plugin: SandboxedPlugin = {
+	hooks: {
+		// Broadcast batches are the only scheduled work so far.
+		cron: {
+			timeout: HOOK_TIMEOUT_MS,
+			handler: (event, ctx) => runBatch({ ...ctx, storage: sandboxStorage(ctx.storage) } as unknown as BroadcastContext, event.data),
+		},
+	},
 	routes: {
 		me: { permission: GUEST, handler: sandboxRoute((o) => createVisitorHandlers(o).me) },
 		register: { permission: GUEST, handler: sandboxRoute((o) => createVisitorHandlers(o).register, { input: registerInput }) },

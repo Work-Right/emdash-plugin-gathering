@@ -171,7 +171,7 @@ lives in buildtreat:
   `docs/superpowers/specs/2026-12-22-sandboxed-registry-design.md`; upstream
   gaps are in `docs/upstream-emdash.md`.
 - **`sandbox/` is that build so far**: a private workspace package with the
-  guest routes and the invites, registrations and form admin pages.
+  guest routes and the invites, registrations, form and broadcast admin pages.
   `src/plugin.ts` lists the routes; `src/route.ts` wraps the
   shared handlers (results as data, snake_case collection names, `siteGuests`
   from settings). Its storage must match `STORAGE`, and a test checks. Keep
@@ -185,6 +185,12 @@ lives in buildtreat:
   replaces the page with an error over 2,000 values, 256 KB, or 64 KB in one
   string: `tests/admin.test.ts` runs every answer through its validator.
   Form editing (`src/forms/edit.ts`) is shared with the React builder.
+- **`sandbox/src/broadcasts.ts` sends in scheduled batches** (`hooks.cron`).
+  Save a row as `UNCONFIRMED` before its send, and never resend such a row
+  without an organizer's word: that's what stops a run that died from
+  messaging someone twice. Give every scheduled task a new name (EmDash
+  deletes a finished one-shot by name). `tests/broadcasts.test.ts` kills a
+  run at every call it makes.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
   - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)

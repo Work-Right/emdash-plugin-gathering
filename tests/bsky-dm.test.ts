@@ -182,6 +182,16 @@ describe('sendDm', () => {
 		expect(await sendDm(h(convo), SESSION, 'did:plc:t', 'hi')).toMatchObject({ ok: false, code: 'BAD_RESPONSE', retryable: true });
 	});
 
+	it('says when a failed send may have been delivered, and only then', async () => {
+		const convo = () => jsonResponse(200, { convo: { id: 'c' } });
+		const sendWith = (send: () => Promise<Response>) => sendDm(h(vi.fn().mockResolvedValueOnce(convo()).mockImplementationOnce(send)), SESSION, 'did:plc:t', 'hi');
+		expect(await sendWith(async () => new Response('timeout', { status: 504 }))).toMatchObject({ ok: false, retryable: true, maybeSent: true });
+		expect(await sendWith(async () => { throw new Error('reset'); })).toMatchObject({ code: 'NETWORK', maybeSent: true });
+		expect(await sendWith(async () => jsonResponse(429, { error: 'RateLimitExceeded' }))).not.toHaveProperty('maybeSent');
+		// Nothing goes out before the convo is open.
+		expect(await sendDm(h(vi.fn(async () => new Response('x', { status: 503 }))), SESSION, 'did:plc:t', 'hi')).not.toHaveProperty('maybeSent');
+	});
+
 	it('fails hard when sendMessage rejects the convo', async () => {
 		const fetchFn = vi
 			.fn()

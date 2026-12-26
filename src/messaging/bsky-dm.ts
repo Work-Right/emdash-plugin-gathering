@@ -150,7 +150,7 @@ async function chatCall(
 	session: DmSession,
 	nsid: string,
 	init: { method: "GET"; query: Record<string, string> } | { method: "POST"; body: unknown },
-): Promise<{ ok: true; body: unknown } | { ok: false; result: SendResult }> {
+): Promise<{ ok: true; body: unknown } | { ok: false; unclear: boolean; result: SendResult }> {
 	const query = init.method === "GET" ? `?${new URLSearchParams(init.query)}` : "";
 	let res: Response;
 	try {
@@ -165,7 +165,7 @@ async function chatCall(
 			...(init.method === "POST" ? { body: JSON.stringify(init.body) } : {}),
 		});
 	} catch (e) {
-		return { ok: false, result: { ok: false, code: "NETWORK", retryable: true, detail: String(e) } };
+		return { ok: false, unclear: true, result: { ok: false, code: "NETWORK", retryable: true, detail: String(e) } };
 	}
 	if (res.ok) {
 		// A 2xx body that isn't JSON comes back as null; callers decide what
@@ -181,6 +181,7 @@ async function chatCall(
 	// RecipientNotFound, ConvoLocked, …) belong to this recipient.
 	return {
 		ok: false,
+		unclear: err.status >= 500,
 		result: { ok: false, code: err.error, retryable: isRetryable(err), ...(err.message ? { detail: err.message } : {}) },
 	};
 }
@@ -201,7 +202,10 @@ export async function sendDm(http: HttpLike, session: DmSession, did: string, te
 		method: "POST",
 		body: { convoId, message: { text, ...(facets.length ? { facets } : {}) } },
 	});
-	if (!sent.ok) return sent.result;
+	if (!sent.ok) {
+		// No answer, or a server error: the chat service may have posted it anyway.
+		return sent.unclear && !sent.result.ok ? { ...sent.result, maybeSent: true } : sent.result;
+	}
 	// A 2xx means the DM was posted. Without a readable id it's still sent:
 	// calling it a failure would make Retry post it again.
 	const id = (sent.body as { id?: unknown } | null)?.id;

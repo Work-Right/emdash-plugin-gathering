@@ -391,7 +391,7 @@ Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin
 
 ### The sandboxed build
 
-`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it has the guest routes (`me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`) and the admin pages for invites, registrations and the form. It never goes into the npm package, and changes nothing for sites using that.
+`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it has the guest routes (`me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`) and the admin pages for invites, registrations, the form and broadcasts. It never goes into the npm package, and changes nothing for sites using that.
 
 ```sh
 cd sandbox
@@ -409,6 +409,10 @@ Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pag
 - **CSV** is shown as text to copy into a file, in parts when it's long, because these pages can't download files.
 - **The deadline** is typed as a date, a time and a UTC offset, because these pages don't know the organizer's time zone.
 - **Questions** are edited one at a time, and each save is live at once if the form is active.
+- **Broadcasts** go out in batches from the site's scheduler, usually once a minute: about 8 emails or 4 DMs each time, so 100 emails take about 13 minutes. The page shows progress when you press Refresh.
+- **A broadcast reaches at most 800 people**, on a site with at most 800 invites, registrations and waitlist entries together.
+- **An interrupted send isn't repeated.** If a batch dies while messaging someone, that person is marked "May have arrived", and only you can send to them again. If an email provider reports an error for a message it did deliver, though, Retry sends it again: the plugin can't tell.
+- **The DM account** must be hosted on bsky.social. Its handle and app password are in the plugin's settings, and each batch of DMs signs in once.
 
 ## Releasing
 

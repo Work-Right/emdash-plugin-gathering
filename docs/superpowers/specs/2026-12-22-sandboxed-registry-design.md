@@ -166,6 +166,27 @@ lease, and Retry resumes at the first unsent row.
 How fast batches run depends on how often the site's scheduler fires
 **(spike)**.
 
+Built in step 5 (2026-12-25), with these changes:
+
+- **Send sends nothing itself.** It saves the snapshot and schedules the first
+  batch, so checking the audience and saving 800 rows stay within one request's
+  calls. The first messages go out within about a minute.
+- **A row is claimed before its send.** The lease alone isn't enough: a batch
+  that dies after a send but before saving it would send again on resume. So
+  the row is first saved as "may have arrived" (`UNCONFIRMED`), and its outcome
+  replaces that afterwards. A run that dies leaves at most one such row, which
+  no run or Retry touches; the organizer can send to that person again. A DM
+  whose request got no clear answer ends the same way.
+- **One account gets one DM** even when it was invited under two handles, or by
+  handle and DID: the first to reach it leaves a marker row under its DID.
+- **Batch sizes**: 8 emails, or 4 DMs (each batch also signs in). No send
+  starts more than 15 seconds into a batch; the hook's timeout is 30.
+- **800 people** at most, from at most 800 invites, registrations and waitlist
+  rows. Beyond that, reading them all takes too many calls.
+- A lost task shows as stalled after 20 minutes.
+- Not measured: how fast Bluesky answers DMs, and any of this on Cloudflare
+  itself. If DMs are slow, the 15-second rule makes batches smaller.
+
 ## Admin pages
 
 The same six pages and widget, in Block Kit. The form builder becomes a list of

@@ -1,136 +1,23 @@
-import { type BlockResponse, validateBlockResponse } from "@emdash-cms/blocks/server";
-import type { PluginContext, SandboxedRouteContext } from "emdash/plugin";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ACTIVE_FORM_KEY } from "../../src/forms/store.js";
 import type { FormField } from "../../src/forms/types.js";
 import type { Registration, StoredForm } from "../../src/storage.js";
-import { fakeCtx, fakeKv, fakeStorage } from "../../tests/fixtures.js";
+import type { fakeKv, fakeStorage } from "../../tests/fixtures.js";
 import { answerParts } from "../src/admin/registrations.js";
-import { adminRoute, PAGES } from "../src/admin/route.js";
-import { collectionName } from "../src/route.js";
-
-/** The admin route called the way EmDash calls it, with every answer put through EmDash's own validator. */
+import { PAGES } from "../src/admin/route.js";
+import { ADMIN, as, on, reset, type Screen, send, world } from "./screen.js";
 
 const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const BOB = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
-/** Cloudflare allows 30 calls out of the sandbox per request. */
-const MAX_CALLS = 25;
 
 let storage: ReturnType<typeof fakeStorage>;
 let kv: ReturnType<typeof fakeKv>;
-let made: string[];
 let logged: unknown[];
 
 beforeEach(() => {
-	storage = fakeStorage();
-	kv = fakeKv();
-	logged = [];
+	({ storage, kv, logged } = reset());
 });
-
-function counted<T extends object>(label: string, target: T): T {
-	return new Proxy(target, {
-		get(object, key) {
-			const value = Reflect.get(object, key) as unknown;
-			if (typeof value !== "function") return value;
-			return (...args: unknown[]) => {
-				made.push(`${label}.${String(key)}`);
-				return (value as (...a: unknown[]) => unknown).apply(object, args);
-			};
-		},
-	});
-}
-
-const as = (role: number) => ({ id: "01ADMIN", email: "a@example.com", name: null, role, createdAt: "t" });
-const ADMIN = as(50);
-
-async function send(input: unknown, ...who: [user?: unknown]): Promise<BlockResponse> {
-	// Not a default value: `undefined` has to mean nobody is signed in.
-	const user = who.length ? who[0] : ADMIN;
-	made = [];
-	const base = fakeCtx({ storage, kv }) as unknown as Record<string, object>;
-	const ctx = {
-		...base,
-		storage: Object.fromEntries(Object.entries(storage).map(([key, c]) => [collectionName(key), counted(key, c)])),
-		kv: counted("kv", kv),
-		log: { error: (...args: unknown[]) => void logged.push(args) },
-	} as unknown as PluginContext;
-	const response = await adminRoute({ input, request: { url: "https://x.test/", method: "POST", headers: {} }, user } as unknown as SandboxedRouteContext, ctx);
-	const pages = Object.keys(PAGES).filter((p) => p.startsWith("/"));
-	expect(validateBlockResponse(JSON.parse(JSON.stringify(response)), { pluginPagePaths: pages, allowedImageHosts: [] }).errors).toEqual([]);
-	for (const block of response.blocks) {
-		// EmDash uses these as React keys: repeats leave stale buttons on screen.
-		const ids = block.type === "actions" ? block.elements.map((e) => ("action_id" in e ? e.action_id : "")) : [];
-		expect(new Set(ids).size, ids.join(" ")).toBe(ids.length);
-	}
-	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
-	return response;
-}
-
-/** An organizer in front of one page: sees blocks, presses buttons, fills forms in. */
-class Screen {
-	response!: BlockResponse;
-	constructor(readonly page: string) {}
-	async load() {
-		this.response = await send({ type: "page_load", page: this.page });
-		return this;
-	}
-	private all(match: (o: any) => boolean): any[] {
-		const found: any[] = [];
-		const walk = (value: unknown) => {
-			if (typeof value !== "object" || value === null) return;
-			if (match(value)) found.push(value);
-			Object.values(value).forEach(walk);
-		};
-		walk(this.response.blocks);
-		return found;
-	}
-	get text() {
-		return JSON.stringify(this.response.blocks);
-	}
-	get toast() {
-		return this.response.toast;
-	}
-	get problem() {
-		return this.all((o) => o.type === "banner" && o.variant === "error")[0]?.title;
-	}
-	get rows(): any[] {
-		return this.all((o) => o.type === "table")[0]?.rows ?? [];
-	}
-	form(action: string) {
-		const form = this.all((o) => o.type === "form" && o.submit.action_id === action)[0];
-		if (!form) throw new Error(`no ${action} form on: ${this.text.slice(0, 600)}`);
-		return form;
-	}
-	field(action: string, key: string) {
-		return this.form(action).fields.find((f: any) => f.action_id === key);
-	}
-	has(label: string) {
-		return this.all((o) => (o.type === "button" || o.type === "menu") && o.label === label).length > 0;
-	}
-	async press(label: string, nth = 0) {
-		const b = this.all((o) => o.type === "button" && o.label === label)[nth];
-		if (!b) throw new Error(`no "${label}" button on: ${this.text.slice(0, 600)}`);
-		return this.act(b.action_id, b.value);
-	}
-	async choose(menu: string | RegExp, item: string, nth = 0) {
-		const m = this.all((o) => o.type === "menu" && (typeof menu === "string" ? o.label === menu : menu.test(o.label)))[nth];
-		return this.act(m.action_id, m.items.find((i: any) => i.label === item).value);
-	}
-	async act(action_id: string, value: unknown) {
-		this.response = await send({ type: "block_action", page: this.page, action_id, value });
-		return this;
-	}
-	/** Submit what EmDash would: the initial values, with these typed over them. */
-	async submit(action: string, typed: Record<string, unknown> = {}) {
-		const form = this.form(action);
-		const initial = Object.fromEntries(form.fields.filter((f: any) => f.initial_value !== undefined).map((f: any) => [f.action_id, f.initial_value]));
-		const values = JSON.parse(JSON.stringify({ ...initial, ...typed }));
-		this.response = await send({ type: "form_submit", page: this.page, action_id: action, block_id: form.block_id, values });
-		return this;
-	}
-}
-const on = (page: string) => new Screen(page).load();
 
 const question = (over: Partial<FormField> & Pick<FormField, "name" | "type">): FormField => ({ id: `id-${over.name}`, label: over.name, required: false, width: "full", ...over });
 const storedForm = (fields: FormField[], over: Partial<StoredForm> = {}): StoredForm => ({
@@ -178,16 +65,16 @@ describe("access", () => {
 				for (const input of tries) {
 					const response = await send(input, user);
 					expect(response.blocks, JSON.stringify(input)).toEqual([{ type: "banner", variant: "alert", title: expect.stringMatching(/^Only Admins can /) }]);
-					expect(made).toEqual([]);
+					expect(world.made).toEqual([]);
 				}
 			}
 		}
 	});
 
 	it("refuses unknown pages and malformed requests, even for Admins", async () => {
-		for (const input of [{ type: "page_load", page: "/broadcasts" }, { type: "page_load", page: "constructor" }, { type: "nope", page: "/invites" }, { type: "page_load" }, null, "x", []]) {
+		for (const input of [{ type: "page_load", page: "/nowhere" }, { type: "page_load", page: "constructor" }, { type: "nope", page: "/invites" }, { type: "page_load" }, null, "x", []]) {
 			expect((await send(input)).blocks).toEqual([{ type: "banner", variant: "error", title: "There's no such page." }]);
-			expect(made).toEqual([]);
+			expect(world.made).toEqual([]);
 		}
 	});
 

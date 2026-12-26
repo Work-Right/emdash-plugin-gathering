@@ -71,7 +71,7 @@ const upstream = (message: string) => new GatheringError("UPSTREAM_FAILED", mess
 const describe = (r: { code: string; detail?: string }) => `${r.code}${r.detail ? `: ${r.detail}` : ""}`;
 
 /** Subject and body rules per channel; returns the subject to store. */
-function checkMessage(ch: Channel, input: { subject?: string | undefined; body: string }): string {
+export function checkMessage(ch: Channel, input: { subject?: string | undefined; body: string }): string {
 	if (ch === "email") {
 		if (!input.subject || !input.body) throw GatheringError.badRequest("Subject and body are both required.");
 		return input.subject;
