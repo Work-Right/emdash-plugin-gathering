@@ -725,6 +725,17 @@
       "created_at": "2026-12-25T22:43:02.702147-08:00",
       "updated_at": "2026-12-25T22:43:02.702147-08:00",
       "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"confidence\":88}"
+    },
+    {
+      "id": 67,
+      "change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "node_type": "action",
+      "title": "EPG-24: content, photos and who's coming pages, photo store and resumable import, bundle slimmed to 124.6 KB",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T22:51:20.767403-08:00",
+      "updated_at": "2026-12-25T22:51:20.767403-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"1285c0f\",\"confidence\":88}"
     }
   ],
   "edges": [
@@ -1486,6 +1497,17 @@
       "weight": 1.0,
       "rationale": "import design",
       "created_at": "2026-12-25T22:43:02.711019-08:00"
+    },
+    {
+      "id": 70,
+      "from_node_id": 66,
+      "to_node_id": 67,
+      "from_change_id": "3fddfbfa-2993-4d59-bc9d-59de666062af",
+      "to_change_id": "4fcc6c75-3cd9-4978-87b2-ec9561fd8d97",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implementation",
+      "created_at": "2026-12-25T22:51:20.773029-08:00"
     }
   ]
 }

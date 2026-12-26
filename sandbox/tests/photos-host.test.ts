@@ -35,7 +35,7 @@ it("imports a photo, deletes the original, and shows the copy to invited guests 
 			await screen.press("Choose");
 			expect(screen.text).toContain(`“${name}” will be deleted`);
 			await screen.submit("import", { alt: name });
-			expect(screen.toast?.message).toBe(`Imported “${name}”.`);
+			expect(screen.toast?.message).toBe(`Imported “${name}” and deleted it from the Media Library.`);
 			expect((await host.inspect.media(id)).success).toBe(false);
 			await screen.press("Back");
 		}
@@ -54,6 +54,31 @@ it("imports a photo, deletes the original, and shows the copy to invited guests 
 			expect(prepared.ok && Buffer.compare(new Uint8Array(await response.arrayBuffer()), prepared.bytes)).toBe(0);
 			expect((await ask(stranger, shown[i].id)).status).toBe(404);
 		}
+	} finally {
+		await host.dispose();
+	}
+}, 30_000);
+
+/** Read back through EmDash's own key listing: this warning is how an organizer learns a private photo is still public. */
+it("warns about an unfinished import, and finishes it", async () => {
+	const host = await createPluginRuntimeTestHost();
+	try {
+		const user = await host.fixtures.user({ email: "editor@example.com", role: "editor" });
+		const screen = await new Screen("/content", async (body) => {
+			const response = await host.actions.routes.request("admin", { method: "POST", headers: { "X-EmDash-Request": "1" }, user, body });
+			return ((await response.json()) as { data?: any }).data;
+		}).load();
+		await screen.press("Add section");
+		await screen.submit("save", { title: "The house", visibility: "invited" });
+		const { id } = await host.fixtures.media({ filename: "lake.png", mimeType: "image/png", bytes: pngWithText(640, 480) });
+		const [section] = await host.inspect.storage.list("sections");
+		const record = { phase: "copy", photoId: crypto.randomUUID(), sectionId: section!.id, filename: "lake.png", alt: "The lake", startedAt: "2026-01-01T00:00:00.000Z" };
+		await host.fixtures.plugin.kv(`photo-import:${id}`, record);
+		await screen.load();
+		expect(screen.text).toContain("“lake.png” hasn't finished importing.");
+		await screen.press("Try again");
+		expect(screen.text).not.toContain("hasn't finished");
+		expect((await host.inspect.media(id)).success).toBe(false);
 	} finally {
 		await host.dispose();
 	}

@@ -24,8 +24,6 @@ const state = object({
 	photo: text,
 	/** An image in the Media Library. */
 	media: text,
-	/** The link of an original that was just deleted, shown to prove it. */
-	check: text,
 });
 type State = v.InferOutput<typeof state>;
 
@@ -38,8 +36,6 @@ const WHO = { invited: "Invited guests", hidden: "Hidden draft" } as const;
 
 const list = (s: State): State => ({ view: "list", kind: s.kind });
 const photosOf = (s: State): State => ({ view: "photos", kind: "section", ...(s.id ? { id: s.id } : {}) });
-/** EmDash's own link for a library file: the only kind this page will load. */
-const FILE_URL = /^\/_emdash\/api\/media\/file\/[A-Za-z0-9._-]+$/;
 const imports = (admin: Admin): ImportContext => admin.ctx;
 
 async function openSection(admin: Admin, s: State) {
@@ -152,13 +148,6 @@ async function photos(admin: Admin, view: View<State>): Promise<Block[]> {
 	return [
 		header(`Photos in “${section.title}”`),
 		note("Only people who can see this section can see its photos. EmDash can't show them here, so tell them apart by their alt text."),
-		...(s.check && FILE_URL.test(s.check)
-			? [
-					banner("Check that the original is gone.", "If you can see your photo just below, its original is still public, and whoever runs your site needs to delete the file from its storage.", "alert"),
-					// Broken is the good outcome, so the alt text says so. The query keeps a cached copy from answering.
-					{ type: "image" as const, url: `${s.check}?check=${Date.parse(admin.now)}`, alt: "The original is gone: its link no longer opens." },
-				]
-			: []),
 		actions(go(view, "Back", list(s)), go(view, "Import a photo", { ...photosOf(s), view: "library" }, "primary")),
 		table(
 			"No photos in this section yet.",
@@ -199,7 +188,7 @@ async function altText(admin: Admin, view: View<State>): Promise<Block[]> {
 const canImport = (item: MediaItem) => ["image/jpeg", "image/png", "image/webp"].includes(item.mimeType);
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const picture = (item: MediaItem): Block =>
-	FILE_URL.test(item.url) ? { type: "image", url: item.url, alt: item.alt || item.filename.slice(0, 300) } : note("EmDash can't show this image here.");
+	item.url.startsWith("/_emdash/") ? { type: "image", url: item.url, alt: item.alt || item.filename.slice(0, 300) } : note("EmDash can't show this image here.");
 
 async function library(admin: Admin, view: View<State>): Promise<Block[]> {
 	const s = view.state;
@@ -236,6 +225,8 @@ async function importing(admin: Admin, view: View<State>): Promise<Block[]> {
 			"The plugin can't tell whether a page on your site uses this image. If one does, the image disappears from it. Until the import finishes, anyone with the original's link can open it, and copies already downloaded or cached aren't affected.",
 			"alert",
 		),
+		// media.delete answers true even when only the library entry went (docs/upstream-emdash.md).
+		note("EmDash doesn't tell the plugin if the stored file is left behind. To be sure it's gone, open the image in the Media Library first and use Copy URL, then open that link after importing: it should no longer show the photo."),
 		picture(item),
 		actions(go(view, "Back", { ...photosOf(s), view: "library" })),
 		formBlock(view, "import", "Import and delete the original", [textField("alt", "Alt text: describe the photo. Without it, guests don't see the photo.", capAlt(item.alt ?? ""))]),
@@ -284,7 +275,7 @@ export const contentPage: Page<State> = {
 		},
 		async import(admin, s, { values }) {
 			const item = await startImport(imports(admin), { mediaId: s.media ?? "", sectionId: s.id ?? "", alt: str(values, "alt") }, new Date(admin.now));
-			return { state: { ...photosOf(s), check: item.url }, done: `Imported “${item.filename}”.` };
+			return { state: photosOf(s), done: `Imported “${item.filename}” and deleted it from the Media Library.` };
 		},
 		async retry(admin, _s, { arg }) {
 			try {

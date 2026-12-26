@@ -283,3 +283,60 @@ it("ignores other tasks", async () => {
 	for (const data of [null, {}, { id: "b1", chain: "c", until: "x" }, { photoImport: 7, n: 1 }]) await retryImport(ctx(), data, () => NOW);
 	expect(world.tasks.size).toBe(0);
 });
+
+describe("two runs of one import", () => {
+	it("the try that lost leaves the copy alone while the winner's delete is still failing", async () => {
+		const at = await callNumber("kv.compareAndSet", 2);
+		const remove = world.library.media.delete;
+		await startImport(ctx(async (n) => {
+			if (n !== at) return;
+			world.library.media.delete = async () => { throw new Error("down"); };
+			await retryImport(ctx(), { photoImport: "m1", n: 1 }, () => NOW);
+		}), input, NOW).catch(() => {});
+		expect(await outcome()).toMatchObject({ original: true, intact: 1, records: 1 });
+		world.library.media.delete = remove;
+		await runSchedule();
+		expect(await outcome()).toEqual(FINISHED);
+	});
+	it("keeps the bytes when a slower try fails after another finished", async () => {
+		const at = await callNumber("photos.query");
+		await startImport(ctx(async (n) => {
+			if (n !== at) return;
+			await retryImport(ctx(), { photoImport: "m1", n: 1 }, () => NOW);
+			throw new Error("cut off");
+		}), input, NOW).catch(() => {});
+		expect(await outcome()).toEqual(FINISHED);
+	});
+	it("finishes when the original was deleted by hand after it was copied", async () => {
+		await startImport(ctx(dies(await callNumber("kv.compareAndSet", 2))), input, NOW).catch(() => {});
+		world.library.files.clear();
+		await runSchedule();
+		expect(await outcome()).toEqual(FINISHED);
+	});
+	it("a stopped run leaves a newer import's record", async () => {
+		const at = await callNumber("photos.compareAndSet");
+		await startImport(ctx(async (n) => {
+			if (n !== at) return;
+			await stopImport(ctx(), "m1");
+			await startImport(ctx(dies(12)), input, NOW).catch(() => {});
+		}), input, NOW).catch(() => {});
+		expect((await outcome()).records).toBe(1);
+		await runSchedule();
+		expect(await outcome()).toEqual(FINISHED);
+	});
+	it("a photo with a chunk missing isn't served, and deleting removes every chunk", async () => {
+		const store = photoStore(world.storage.photoChunks);
+		await store.put("p", new Uint8Array(4_000_000));
+		await world.storage.photoChunks.delete("p:3");
+		expect(await store.get("p")).toBeNull();
+		await store.delete("p");
+		expect(await world.storage.photoChunks.count()).toBe(0);
+	});
+	it("cuts alt text at 300 characters, and says so when the original is gone", async () => {
+		await startImport(ctx(), { ...input, alt: "x".repeat(400) }, NOW);
+		expect((await world.storage.photos.query({})).items[0]!.data.alt).toHaveLength(300);
+		await reload();
+		world.library.media.readBytes = async () => { world.library.files.clear(); throw new Error("x"); };
+		await expect(startImport(ctx(), input, NOW)).rejects.toThrow(/so it can't be imported\.$/);
+	});
+});

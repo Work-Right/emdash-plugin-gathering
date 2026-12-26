@@ -17,7 +17,9 @@ export const MAX_CALLS = 25;
 class Library {
 	files = new Map<string, { item: any; bytes: Uint8Array }>();
 	add(id: string, bytes: Uint8Array, over: object = {}) {
-		this.files.set(id, { bytes, item: { id, filename: `${id}.png`, mimeType: "image/png", size: bytes.length, url: `/_emdash/api/media/file/${id}.png`, createdAt: "2026-01-01T00:00:00.000Z", alt: null, ...over } });
+		const item = { id, filename: `${id}.png`, mimeType: "image/png", size: bytes.length, createdAt: "2026-01-01T00:00:00.000Z", alt: null, ...over };
+		// The signed-in link EmDash gives plugins. It never shows a plugin a file's public link.
+		this.files.set(id, { bytes, item: { url: `/_emdash/api/media/asset/${id}/${item.filename}`, ...item } });
 	}
 	media = {
 		get: async (id: string) => this.files.get(id)?.item ?? null,

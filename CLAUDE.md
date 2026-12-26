@@ -170,8 +170,8 @@ lives in buildtreat:
   routes. A sandboxed registry build is designed in
   `docs/superpowers/specs/2026-12-22-sandboxed-registry-design.md`; upstream
   gaps are in `docs/upstream-emdash.md`.
-- **`sandbox/` is that build so far**: a private workspace package with the
-  guest routes and the invites, registrations, form and broadcast admin pages.
+- **`sandbox/` is that build**, unpublished: a private workspace package with the
+  guest routes and every admin page.
   `src/plugin.ts` lists the routes; `src/route.ts` wraps the
   shared handlers (results as data, snake_case collection names, `siteGuests`
   from settings). Its storage must match `STORAGE`, and a test checks. Keep
@@ -191,6 +191,17 @@ lives in buildtreat:
   messaging someone twice. Give every scheduled task a new name (EmDash
   deletes a finished one-shot by name). `tests/broadcasts.test.ts` kills a
   run at every call it makes.
+- **`sandbox/src/photo-import.ts` moves a photo out of the public library.** A
+  KV record (`photo-import:<mediaId>`) is written first and removed last; its
+  phase is `copy`, then `delete` (too late to stop), or `stop`. The photo row
+  stays `pending`, so hidden, until the original is gone. Never delete the
+  original before the copy reads back, and never show the photo before the
+  original is gone: `tests/photo-import.test.ts` cuts a run off at every call.
+  `photo-store.ts` keeps the bytes as base64 chunks in `photo_chunks`, the one
+  collection native doesn't have. `sandbox/src/caps.ts` holds the size caps.
+- **`sandbox/dist/plugin.mjs` is 124.4 KB of the registry's 128 KB.** It can't
+  be split (the runner loads one module), so share code before adding any. Run
+  `pnpm check-size`.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
   - `invites` (DID-pinned allowlist and late passes)
   - `waitlist` (uninvited guests asking in; promote adds an allow invite by DID)

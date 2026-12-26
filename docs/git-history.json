@@ -1,5 +1,13 @@
 [
   {
+    "hash": "1285c0f2514adea78fcbe469e56036bb08e35223",
+    "short_hash": "1285c0f",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T22:51:17-08:00",
+    "message": "feat(EPG-24): content, photos and who's coming in the sandboxed build\n\nPhotos are imported from the Media Library into plugin storage and their\noriginals deleted. A record names each original until it's gone, so an import\ncut off at any point finishes on its own or can be undone, and guests don't\nsee the photo before then.\n\nShared code moves the test send out of the broadcast routes and splits the\nvisitor site routes from the organizer ones, to fit the registry's 128 KB cap.\nMoving a section, photo or card now writes two rows instead of renumbering.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 42
+  },
+  {
     "hash": "a55c7d07c8ee50c37524146190a1ae3dc235115b",
     "short_hash": "a55c7d0",
     "author": "Bryan Guffey",

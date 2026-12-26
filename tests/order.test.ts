@@ -23,4 +23,5 @@ it("still swaps rows that share a position, moving only those beside them", () =
 	expect(after([1, 2, 2, 3], 2, 3)).toEqual({ writes: 3, order: "abdc" });
 	expect(after([1, 2, 2, 2, 3, 4], 0, 1)).toEqual({ writes: 4, order: "bacdef" });
 	expect(after([5, 5, 5], 1, 2)).toEqual({ writes: 3, order: "acb" });
+	expect(after([1.9, 2, 2, 2.1], 1, 2)).toEqual({ writes: 2, order: "acbd" });
 });

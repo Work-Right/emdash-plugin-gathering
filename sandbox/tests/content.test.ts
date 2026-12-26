@@ -137,37 +137,32 @@ describe("photos", () => {
 		return s.press("Choose");
 	};
 
-	it("imports one, having said what happens to the original, and shows whether it's gone", async () => {
+	it("imports one, having said what happens to the original", async () => {
 		world.library.add("m2", new Uint8Array(5), { filename: "x.svg", mimeType: "image/svg+xml" });
 		world.library.add("m3", new Uint8Array(5), { filename: "x.pdf", mimeType: "application/pdf" });
 		const s = await editor();
 		await s.press("Photos");
 		await s.press("Import a photo");
 		expect(s.text).toContain("Photos in the Media Library are public.");
-		expect(s.text).toContain("/_emdash/api/media/file/m1.png");
+		expect(s.text).toContain("/_emdash/api/media/asset/m1/room.png");
 		expect(s.text).toContain("x.svg");
 		expect(s.text).not.toContain("x.pdf");
 		expect(s.buttons().filter((b) => b === "Choose")).toHaveLength(1);
 		await s.press("Choose");
 		expect(s.text).toContain("“room.png” will be deleted from the Media Library.");
 		expect(s.text).toContain("can't tell whether a page on your site uses this image");
+		expect(s.text).toContain("use Copy URL");
 		expect(s.field("import", "alt").initial_value).toBe("The room");
 		await s.submit("import");
-		expect(s.toast?.message).toBe("Imported “room.png”.");
+		expect(s.toast?.message).toBe("Imported “room.png” and deleted it from the Media Library.");
 		expect(s.rows).toMatchObject([{ alt: "The room", size: "640 × 480", status: "On the site" }]);
-		expect(s.text).toMatch(/"url":"\/_emdash\/api\/media\/file\/m1\.png\?check=\d+","alt":"The original is gone/);
 		expect(world.library.files.has("m1")).toBe(false);
 	});
 
-	it("only ever loads EmDash's own file links", async () => {
+	it("doesn't show an image from anywhere but EmDash, which would refuse the whole page", async () => {
 		world.library.add("m1", pngWithText(4, 3), { url: "https://cdn.example/m1.png" });
 		const s = await choose();
 		expect(s.text).toContain("EmDash can't show this image here.");
-		for (const check of ["https://evil.example/x.png", "//evil.example/x", "/_emdash/api/media/file/../../x"]) {
-			await s.act("go", JSON.stringify({ s: { view: "photos", kind: "section", id: "s1", check }, a: "" }));
-			expect(s.text).not.toContain("evil");
-			expect(s.text).not.toContain("?check=");
-		}
 	});
 
 	it("warns on every view until an unfinished import is done, and won't delete around it", async () => {
@@ -231,6 +226,29 @@ describe("photos", () => {
 		await s.press("Delete");
 		expect(s.rows.map((r) => r.alt)).toEqual(["The lake", "Photo 2"]);
 		expect(await world.storage.photoChunks.count()).toBe(0);
+	});
+
+	it("moves a photo up from the top of the next page", async () => {
+		for (let i = 1; i <= 27; i++) await world.storage.photos.put(`p${i}`, photo(i));
+		const s = await editor();
+		await s.press("Photos");
+		await s.press("Next page");
+		expect(s.rows.map((r) => r.alt)).toEqual(["Photo 26", "Photo 27"]);
+		await s.choose("Move", "Up");
+		expect((await photos()).slice(23).map((p) => p.data.alt)).toEqual(["Photo 24", "Photo 26", "Photo 25", "Photo 27"]);
+	});
+
+	it("says why, when trying again turns out to be no use", async () => {
+		const read = world.library.media.readBytes;
+		world.library.media.readBytes = async () => {
+			throw new Error("down");
+		};
+		const s = await choose();
+		await s.submit("import");
+		world.library.media.readBytes = read;
+		world.library.add("m1", new TextEncoder().encode("GIF89a"), { filename: "room.png" });
+		await s.press("Try again");
+		expect(s.problem).toMatch(/Photos must be JPEG, PNG or WebP/);
 	});
 
 	it("pages through a big library", async () => {
