@@ -311,8 +311,8 @@ async function add(admin: Admin, view: View<State>): Promise<Block[]> {
 	];
 }
 
-/** One option a line: `Label`, or `Label | value` when the stored value isn't the one the label would get. */
-const optionLine = (o: FieldOption) => (o.value === optionValue(o.label) && !o.label.includes("|") ? o.label : `${o.label} | ${o.value}`);
+/** One option a line. The stored value always shows, so rewording a label doesn't quietly change it. */
+const optionLine = (o: FieldOption) => `${o.label} | ${o.value}`;
 const optionValue = (label: string) => autoName(label) || label;
 
 function readOptions(input: string, before: FieldOption[]): FieldOption[] {
@@ -324,6 +324,9 @@ function readOptions(input: string, before: FieldOption[]): FieldOption[] {
 			// An untouched line keeps its option exactly, whatever is in it.
 			const same = before.find((o) => optionLine(o) === line);
 			if (same) return same;
+			// Reworded: the value is still the end of the line, even if it has a bar in it.
+			const reworded = before.filter((o) => line.endsWith(` | ${o.value}`)).sort((a, b) => b.value.length - a.value.length)[0];
+			if (reworded) return { label: line.slice(0, -` | ${reworded.value}`.length).trim(), value: reworded.value };
 			const bar = line.lastIndexOf("|");
 			if (bar < 0) return { label: line, value: optionValue(line) };
 			const label = line.slice(0, bar).trim();
@@ -365,7 +368,7 @@ async function question(admin: Admin, view: View<State>): Promise<Block[]> {
 		textField("name", "Answer key, used in exports (leave empty to make one from the question)", f.name),
 		...(heading ? [] : [toggleField("required", "Required", f.required)]),
 		textField("helpText", "Help text", f.helpText ?? "", true),
-		...(WITH_OPTIONS.has(f.type) ? [textField("options", "Options, one per line. To set what's stored, write Label | value", (f.options ?? []).map(optionLine).join("\n"), true)] : []),
+		...(WITH_OPTIONS.has(f.type) ? [textField("options", f.options?.length ? "Options, one per line, as Label | stored value. When you reword one, keep its stored value, or earlier answers stop matching" : "Options, one per line. To set what's stored, write Label | value", (f.options ?? []).map(optionLine).join("\n"), true)] : []),
 		...(WITH_PLACEHOLDER.has(f.type) ? [textField("placeholder", "Placeholder", f.placeholder ?? "")] : []),
 		...(heading || f.type === "agreement" ? [] : [textField("defaultValue", "Default value", f.defaultValue ?? "")]),
 		...(WITH_LENGTH.has(f.type) ? [numberField("minLength", "Minimum length", check.minLength), numberField("maxLength", "Maximum length", check.maxLength)] : []),

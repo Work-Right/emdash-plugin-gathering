@@ -83,21 +83,31 @@ export async function declineRegistration(
  * registration, required fields may stay empty (the guest never filled the
  * form in), but answers given must still be valid. Edits patch: keys left
  * out keep their stored answers; send "" or null to clear one.
+ *
+ * `only` is for an editor that shows a long form in parts: problems with other
+ * questions don't block the save, and their stored answers stay exactly as
+ * they are. `pending` lists those problems.
  */
 export async function editRegistration(
 	coll: Coll,
-	args: { did: string; form: FormDefinition; raw: Record<string, unknown>; now: string },
-): Promise<Result> {
+	args: { did: string; form: FormDefinition; raw: Record<string, unknown>; now: string; only?: ReadonlySet<string> },
+): Promise<Result & { pending?: Record<string, string> }> {
 	const existing = await coll.get(args.did);
 	if (!existing) throw GatheringError.notFound("Registration not found.");
-	const { answers, errors } = validateAnswers(args.form, { ...existing.answers, ...args.raw }, {
+	const { only } = args;
+	const { answers, errors: all } = validateAnswers(args.form, { ...existing.answers, ...args.raw }, {
 		skipAgreements: true,
 		skipRequired: existing.status === "declined",
 	});
+	const errors = Object.fromEntries(Object.entries(all).filter(([name]) => !only || only.has(name)));
+	const pending = Object.fromEntries(Object.entries(all).filter(([name]) => only && !only.has(name)));
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
+	if (only) {
+		for (const name of Object.keys(answers)) if (!only.has(name)) answers[name] = Object.hasOwn(existing.answers, name) ? existing.answers[name]! : null;
+	}
 	const registration: Registration = { ...existing, answers, updatedAt: args.now };
 	await coll.put(args.did, registration);
-	return { ok: true, registration };
+	return { ok: true, registration, ...(only ? { pending } : {}) };
 }
 
 export async function listRegistrations(coll: Coll, formId: string): Promise<Registration[]> {

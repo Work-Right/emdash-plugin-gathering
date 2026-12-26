@@ -43,7 +43,7 @@ export interface View<S> {
 	/** The form that was just refused, with what the organizer typed; it's shown again as it was. */
 	refused: { form: string; values: Values } | null;
 	/** A form's `block_id`. EmDash keeps what's typed in a form for as long as this stays the same. */
-	formId(form: string): string;
+	formId(form: string, state?: S): string;
 	/** A button's value: this page's state, plus an argument. */
 	value(arg?: string, state?: S): string;
 }

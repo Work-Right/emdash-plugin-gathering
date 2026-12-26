@@ -5,6 +5,9 @@ import { type Invite, type InviteKind, queryAll } from "./storage.js";
 
 export const HANDLE_RE = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/;
 
+/** Longest handle or DID an invite takes; the npm plugin's route refuses longer ones too. */
+const ENTRY_MAX = 300;
+
 export function inviteId(kind: InviteKind, key: string): string {
 	return `${kind}:${key}`;
 }
@@ -16,6 +19,7 @@ export function parseEntries(text: string): string[] {
 
 /** An invite for one pasted handle or DID, or null when it's neither. */
 function toInvite(kind: InviteKind, entry: string, now: string): { key: string; invite: Invite } | null {
+	if (entry.length > ENTRY_MAX) return null;
 	const asDid = isDid(entry);
 	const key = asDid ? entry : normalizeHandle(entry);
 	if (!asDid && !HANDLE_RE.test(key)) return null;

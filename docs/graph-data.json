@@ -604,6 +604,17 @@
       "created_at": "2026-12-25T21:22:09.801234-08:00",
       "updated_at": "2026-12-25T21:22:09.801234-08:00",
       "metadata_json": "{\"branch\":\"EPG-22-sandboxed-admin\",\"confidence\":90}"
+    },
+    {
+      "id": 56,
+      "change_id": "1d5d3f21-4a10-4b8b-b235-40b5fd2b4048",
+      "node_type": "outcome",
+      "title": "EPG-22: pages confirmed in Chromium in EmDash's local sandbox runner; found and fixed duplicate button keys",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:26:43.296065-08:00",
+      "updated_at": "2026-12-25T21:26:43.296065-08:00",
+      "metadata_json": "{\"branch\":\"EPG-22-sandboxed-admin\",\"commit\":\"1ae217e\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -1244,6 +1255,17 @@
       "weight": 1.0,
       "rationale": "implements",
       "created_at": "2026-12-25T21:22:09.844118-08:00"
+    },
+    {
+      "id": 59,
+      "from_node_id": 55,
+      "to_node_id": 56,
+      "from_change_id": "8a03b58e-4fbe-47e0-bf0c-905db612bfd8",
+      "to_change_id": "1d5d3f21-4a10-4b8b-b235-40b5fd2b4048",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "result",
+      "created_at": "2026-12-25T21:26:43.302387-08:00"
     }
   ]
 }

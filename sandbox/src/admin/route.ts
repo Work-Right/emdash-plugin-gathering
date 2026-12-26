@@ -108,7 +108,7 @@ export async function adminRoute(route: SandboxedRouteContext, ctx: PluginContex
 		const view: View<unknown> = {
 			state: at,
 			refused,
-			formId: (form) => (refused?.form === form ? refused.id : JSON.stringify({ s: at, f: form, n: nonce })),
+			formId: (form, to = at) => (refused?.form === form ? refused.id : JSON.stringify({ s: to, f: form, n: nonce })),
 			value: (arg = "", to = at) => JSON.stringify({ s: to, a: arg }),
 		};
 		return page.render(admin, view);

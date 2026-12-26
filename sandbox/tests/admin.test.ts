@@ -221,6 +221,12 @@ describe("invites", () => {
 		expect(await storage.invites.count()).toBe(200);
 	});
 
+	it("skips an entry too long to show", async () => {
+		const s = await (await on("/invites")).submit("add", { entries: `${"x".repeat(70_000)}.com ok.example` });
+		expect(s.toast?.message).toMatch(/^Added 1\. Skipped 1/);
+		expect(s.rows.map((r) => r.handle)).toEqual(["ok.example"]);
+	});
+
 	it("keeps what was typed after a refusal, and clears the box after a save", async () => {
 		const s = await on("/invites");
 		const before = s.form("add").block_id;
@@ -323,6 +329,96 @@ describe("registrations", () => {
 		expect(s.toast?.type).toBe("success");
 		const { answers } = (await storage.registrations.get(ALICE))!;
 		expect([answers.q0, answers.q1, answers.q199]).toEqual(["o1", isSelect(1) ? "o1" : long, "short"]);
+	});
+
+	it("still opens registrations whose questions changed since, and loses nothing it can convert", async () => {
+		const options = [{ label: "Vegan", value: "vegan" }];
+		await activeForm([
+			question({ name: "diet", type: "checkbox-group", options }),
+			question({ name: "nights", type: "number" }),
+			question({ name: "beds", type: "number", label: "Beds" }),
+			question({ name: "food", type: "checkbox-group", options }),
+			question({ name: "day", type: "date", label: "Day" }),
+		]);
+		await storage.registrations.put(ALICE, registration(ALICE, { answers: { diet: ["vegan", "halal"], nights: "3", beds: "two", food: "vegan", day: "Friday" } }));
+		const s = await (await on("/registrations")).press("Edit");
+		expect(s.field("save", "a:diet")).toMatchObject({ label: "diet (no longer options: halal)", initial_value: ["vegan"] });
+		expect(s.field("save", "a:beds").label).toBe("Beds (was “two”)");
+		expect(s.field("save", "a:day").label).toBe("Day (was “Friday”)");
+		await s.submit("save");
+		expect((await storage.registrations.get(ALICE))!.answers).toEqual({ diet: ["vegan"], nights: 3, beds: null, food: ["vegan"], day: null });
+	});
+
+	it("saves one part while other parts still have problems, and says which", async () => {
+		const filler = Array.from({ length: 40 }, (_, i) => question({ name: `f${i}`, type: "textarea" }));
+		await activeForm([
+			question({ name: "travel", type: "text", label: "Travel" }),
+			question({ name: "phone", type: "text", label: "Phone", required: true }),
+			...filler,
+			question({ name: "flight", type: "text", label: "Flight", required: true, condition: { field: "travel", op: "eq", value: "Fly" } }),
+			question({ name: "city", type: "text", label: "City", required: true }),
+			question({ name: "beds", type: "number", label: "Beds" }),
+		]);
+		await storage.registrations.put(ALICE, registration(ALICE, { answers: { beds: "two" } }));
+		const s = await (await on("/registrations")).press("Edit");
+		await s.submit("save", { "a:travel": "Fly" });
+		expect(s.problem).toBe("Phone: Required.");
+		await s.submit("save", { "a:travel": "Fly", "a:phone": "1" });
+		expect(s.toast?.message).toBe(`Saved ${ALICE}. Still to fix in other parts: Beds, Flight, City`);
+		// Answers in a part that wasn't on screen stay exactly as they were.
+		expect((await storage.registrations.get(ALICE))!.answers.beds).toBe("two");
+		await s.press("Next part");
+		await s.submit("save", { "a:flight": "BA1", "a:city": "Rome", "a:beds": 2 });
+		expect(s.toast?.message).toBe(`Saved ${ALICE}.`);
+		expect((await storage.registrations.get(ALICE))!.answers).toMatchObject({ travel: "Fly", phone: "1", flight: "BA1", city: "Rome", beds: 2 });
+	});
+
+	it.each(["the form", "their answers"])("won't save over %s changing while a registration is open", async (what) => {
+		const bio = question({ name: "bio", type: "text" });
+		await activeForm([bio]);
+		await storage.registrations.put(ALICE, registration(ALICE, { answers: { bio: "old" } }));
+		const s = await (await on("/registrations")).press("Edit");
+		const id = s.form("save").block_id;
+		if (what === "the form") await storage.forms.put("f1", storedForm([bio, question({ name: "allergies", type: "text" })], { version: 2 }));
+		const theirs = registration(ALICE, { answers: { bio: "old", allergies: "nuts" }, updatedAt: what === "the form" ? "2026-01-01T00:00:00.000Z" : "2026-03-01T00:00:00.000Z" });
+		await storage.registrations.put(ALICE, theirs);
+		for (let i = 0; i < 2; i++) {
+			await s.submit("save", { "a:bio": "new" });
+			expect(s.problem).toMatch(/nothing was saved/);
+			expect(s.form("save").block_id).toBe(id);
+		}
+		expect(await storage.registrations.get(ALICE)).toEqual(theirs);
+		await s.press("Load the latest version");
+		await s.submit("save", { "a:bio": "new" });
+		expect((await storage.registrations.get(ALICE))!.answers).toMatchObject({ bio: "new", ...(what === "the form" ? { allergies: "nuts" } : {}) });
+	});
+
+	it("misses no one when someone saves while the CSV is being read", async () => {
+		await activeForm([question({ name: "bio", type: "textarea" })]);
+		const did = (i: number) => `did:web:g${String(i).padStart(2, "0")}.example`;
+		const row = (i: number, updatedAt = `2026-01-01T00:00:${String(i).padStart(2, "0")}.000Z`) => registration(did(i), { answers: { bio: "x".repeat(1900) }, updatedAt });
+		for (let i = 0; i < 60; i++) await storage.registrations.put(did(i), row(i));
+		const real = storage.registrations.query.bind(storage.registrations);
+		let reads = 0;
+		storage.registrations.query = async (options) => {
+			const page = await real(options);
+			if (options?.orderBy?.updatedAt === "asc" && ++reads === 1) await storage.registrations.put(did(5), row(5, "2026-02-01T00:00:00.000Z"));
+			return page;
+		};
+		const s = await (await on("/registrations")).press("Show CSV");
+		let all = s.field("csvDone", "csv").initial_value as string;
+		while (s.has("Next part")) all += (await s.press("Next part")).field("csvDone", "csv").initial_value;
+		expect(new Set([...all.matchAll(/did:web:g\d+/g)].map((m) => m[0])).size).toBe(60);
+	});
+
+	it("stops a CSV whose columns changed between parts", async () => {
+		await activeForm([question({ name: "bio", type: "textarea" })]);
+		for (let i = 0; i < 60; i++) await storage.registrations.put(`did:web:g${i}.example`, registration(`did:web:g${i}.example`, { answers: { bio: "x".repeat(1900) } }));
+		const s = await (await on("/registrations")).press("Show CSV");
+		await storage.forms.put("f1", storedForm([question({ name: "phone", type: "tel" }), question({ name: "bio", type: "textarea" })], { version: 2 }));
+		await s.press("Next part");
+		expect(s.problem).toMatch(/start from the first part/);
+		expect(s.has("Show CSV")).toBe(true);
 	});
 
 	it("gives the whole CSV in parts, each person once, with one header", async () => {
@@ -436,6 +532,15 @@ describe("registration form", () => {
 		const form = await theForm();
 		expect(form.settings.emailField).toBe("email");
 		expect(form.pages[0]!.fields[1]!.condition).toEqual({ field: "email", op: "filled" });
+	});
+
+	it("keeps an option's stored value when its label is reworded", async () => {
+		const options = [{ label: "Vegitarian", value: "vegitarian" }, { label: "Odd", value: "a | b" }];
+		await activeForm([question({ name: "diet", type: "select", options })]);
+		const s = await (await (await on("/form")).press("Edit")).press("Edit");
+		const shown = s.field("saveQuestion", "options").initial_value as string;
+		await s.submit("saveQuestion", { options: `${shown.replace("Vegitarian", "Vegetarian").replace("Odd", "Even")}\nFish` });
+		expect((await theForm()).pages[0]!.fields[0]!.options).toEqual([{ label: "Vegetarian", value: "vegitarian" }, { label: "Even", value: "a | b" }, { label: "Fish", value: "fish" }]);
 	});
 
 	it("changes a question's type, dropping what the old type held", async () => {

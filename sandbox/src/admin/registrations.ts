@@ -21,6 +21,8 @@ const state = object({
 	part: v.optional(integer),
 	/** Where this part of the CSV starts. */
 	csv: text,
+	/** What was on screen (see `seenNow`), so nothing newer is overwritten or mixed in. */
+	seen: text,
 });
 type State = v.InferOutput<typeof state>;
 
@@ -46,10 +48,15 @@ async function chosen(admin: Admin, s: State): Promise<{ id: string; form: Store
 
 const key = (q: Question) => `a:${q.name}`;
 
-/** One question as an input holding `value`. */
+/**
+ * One question as an input holding `value`. The question's type or options may
+ * have changed since it was answered: what still fits is converted, as saving
+ * would, and what doesn't is named, because saving drops it.
+ */
 function answerField(q: Question, value: unknown): FormField {
-	const label = q.label;
 	const text = value === null || value === undefined ? "" : String(value);
+	const was = (fits: boolean) => (fits || !text ? q.label : `${q.label} (was “${text.slice(0, 200)}”)`);
+	const label = q.label;
 	switch (q.type) {
 		case "select":
 		case "radio": {
@@ -59,13 +66,23 @@ function answerField(q: Question, value: unknown): FormField {
 			return selectField(key(q), label, options, text);
 		}
 		case "checkbox":
-			return toggleField(key(q), label, value === true);
-		case "checkbox-group":
-			return { type: "checkbox", action_id: key(q), label, options: q.options ?? [], initial_value: Array.isArray(value) ? (value as string[]) : [] };
-		case "number":
-			return numberField(key(q), label, typeof value === "number" ? value : undefined);
-		case "date":
-			return { type: "date_input", action_id: key(q), label, initial_value: text };
+			return toggleField(key(q), was(typeof value === "boolean"), value === true);
+		case "checkbox-group": {
+			const picked = (Array.isArray(value) ? value : text ? [text] : []) as string[];
+			const options = q.options ?? [];
+			// EmDash refuses the whole page for a ticked value that isn't an option.
+			const known = picked.filter((p) => options.some((o) => o.value === p));
+			const gone = picked.filter((p) => !known.includes(p));
+			return { type: "checkbox", action_id: key(q), label: gone.length ? `${label} (no longer options: ${gone.join(", ").slice(0, 200)})` : label, options, initial_value: known };
+		}
+		case "number": {
+			const n = text.trim() ? Number(text) : Number.NaN;
+			return numberField(key(q), was(Number.isFinite(n)), Number.isFinite(n) ? n : undefined);
+		}
+		case "date": {
+			const ok = /^\d{4}-\d{2}-\d{2}$/.test(text);
+			return { type: "date_input", action_id: key(q), label: was(ok), initial_value: ok ? text : "" };
+		}
 		default:
 			return textField(key(q), label, text, q.type === "textarea");
 	}
@@ -119,12 +136,18 @@ async function theirForm(admin: Admin, s: State) {
 	return { registration, form: found.form };
 }
 
+/** Changes whenever the form's questions or this registration do. */
+const seenNow = (form: StoredForm, registration?: Registration) => `${form.version}${registration ? `@${registration.updatedAt}` : ""}`;
+
 async function editor(admin: Admin, view: View<State>): Promise<Block[]> {
 	const { registration, form } = await theirForm(admin, view.state);
+	const { seen, ...rest } = view.state;
+	const now = seenNow(form, registration);
+	const stale = view.refused !== null && seen !== now;
 	const { index, count, questions } = partOf(form, view.state);
 	const typed = view.refused?.values;
 	const agreements = allFields(form).filter((q) => q.type === "agreement");
-	const turn = (label: string, part: number) => go(view, label, { ...view.state, part });
+	const turn = (label: string, part: number) => go(view, label, { ...rest, part });
 	return [
 		actions(go(view, "Back to registrations", list(view.state))),
 		header(`Editing ${who(registration)}`),
@@ -135,9 +158,10 @@ async function editor(admin: Admin, view: View<State>): Promise<Block[]> {
 		{ type: "fields", fields: [{ label: "DID", value: registration.did }, ...agreements.slice(0, 50).map((q) => ({ label: q.label, value: accepted(q, registration) }))] },
 		...(count > 1 ? [note(`Part ${index + 1} of ${count}. Save each part before moving to another.`)] : []),
 		...(questions.some((q) => q.condition) ? [note("Answers to questions this guest wouldn't be shown are dropped when you save.")] : []),
+		...(stale ? [banner("These answers or the form have changed since you opened them.", undefined, "alert"), actions(go(view, "Load the latest version", rest))] : []),
 		{
 			type: "form",
-			block_id: view.formId("answers"),
+			block_id: view.formId("answers", { ...rest, seen: now }),
 			// EmDash keeps what was typed in a refused form, except that checkboxes go back to their first value on screen.
 			fields: questions.map((q) => answerField(q, typed && q.type === "checkbox-group" ? typed[key(q)] : registration.answers[q.name])),
 			submit: { label: "Save answers", action_id: "save" },
@@ -161,6 +185,9 @@ async function csv(admin: Admin, view: View<State>): Promise<Block[]> {
 	const found = await chosen(admin, view.state);
 	if (!found) throw GatheringError.notFound("No registration form is active.");
 	const cursor = view.state.csv;
+	const seen = seenNow(found.form);
+	// Only the first part has headings, so every part needs the same columns.
+	if (cursor && view.state.seen !== seen) throw GatheringError.conflict("The form changed while you were copying the CSV, so its columns may have too. Show the CSV again and start from the first part.");
 	// Oldest change first: someone who edits meanwhile moves to a later part, so they can repeat but never go missing.
 	const read = (limit: number) =>
 		admin.storage.registrations.query({ where: { formId: found.id }, orderBy: { updatedAt: "asc" }, limit, ...(cursor ? { cursor } : {}) });
@@ -168,19 +195,28 @@ async function csv(admin: Admin, view: View<State>): Promise<Block[]> {
 		const all = registrationsCsv(found.form, rows);
 		return cursor ? all.slice(all.indexOf("\r\n") + 2) : all;
 	};
+	/** How many of the first rows fit in the box. */
+	const fitting = (rows: Registration[]) => {
+		let fit = 0;
+		for (let low = 1, high = rows.length; low <= high; ) {
+			const middle = (low + high) >> 1;
+			if (jsonBytes(render(rows.slice(0, middle))) <= CSV_BYTES) [fit, low] = [middle, middle + 1];
+			else high = middle - 1;
+		}
+		return fit;
+	};
+	// Read again with a limit that fits, so the rows shown and the cursor after them come from the same read.
 	let page = await read(100);
-	const rows = page.items.map((i) => i.data);
-	// The most rows that fit. A shorter read then gives the cursor for the rest.
-	let fit = 0;
-	for (let low = 1, high = rows.length; low <= high; ) {
-		const middle = (low + high) >> 1;
-		if (jsonBytes(render(rows.slice(0, middle))) <= CSV_BYTES) [fit, low] = [middle, middle + 1];
-		else high = middle - 1;
+	let fit = fitting(page.items.map((i) => i.data));
+	for (let tries = 0; fit < page.items.length && page.items.length > 1; tries++) {
+		if (tries === 5) throw GatheringError.conflict("Registrations are changing too fast to export. Try again in a moment.");
+		page = await read(Math.max(fit, 1));
+		fit = fitting(page.items.map((i) => i.data));
 	}
+	const rows = page.items.map((i) => i.data);
 	const tooLong = rows.length > 0 && fit === 0 ? rows[0]! : null;
-	if (fit < rows.length) page = await read(Math.max(fit, 1));
 	const next = page.hasMore ? page.cursor : undefined;
-	const box = render(tooLong ? [] : rows.slice(0, fit));
+	const box = render(tooLong ? [] : rows);
 	return [
 		actions(go(view, "Back to registrations", list(view.state))),
 		header(`${found.form.name}: CSV`),
@@ -194,7 +230,7 @@ async function csv(admin: Admin, view: View<State>): Promise<Block[]> {
 			fields: [textField("csv", "CSV", box, true)],
 			submit: { label: "Done", action_id: "csvDone" },
 		},
-		...(next ? [actions(go(view, "Next part", { ...view.state, csv: next }, "primary"))] : []),
+		...(next ? [actions(go(view, "Next part", { ...view.state, csv: next, seen }, "primary"))] : []),
 	];
 }
 
@@ -274,15 +310,21 @@ export const registrationsPage: Page<State> = {
 		csvDone: async (_admin, s) => ({ state: list(s) }),
 		async save(admin, s, { values }) {
 			const { registration, form } = await theirForm(admin, s);
+			if (s.seen !== seenNow(form, registration)) {
+				throw GatheringError.conflict("Their answers or the form changed since you opened this, so nothing was saved. What you typed is still here to copy. Load the latest version, then make your change again.");
+			}
 			const { count, questions } = partOf(form, s);
-			const res = await editRegistration(admin.storage.registrations, { did: registration.did, form, raw: postedAnswers(questions, values), now: admin.now });
+			const only = new Set(questions.map((q) => q.name));
+			const res = await editRegistration(admin.storage.registrations, { did: registration.did, form, raw: postedAnswers(questions, values), now: admin.now, only });
+			const label = (name: string) => allFields(form).find((q) => q.name === name)?.label ?? name;
 			if (!res.ok) {
-				const label = (name: string) => allFields(form).find((q) => q.name === name)?.label ?? name;
 				const messages = Object.entries(res.errors as Record<string, string>).map(([name, message]) => `${label(name)}: ${message}`);
 				throw GatheringError.badRequest(messages.slice(0, 10).join(" "));
 			}
-			const done = `Saved ${who(res.registration)}.`;
-			return count > 1 ? { done } : { state: list(s), done };
+			const missing = Object.keys(res.pending ?? {}).map(label);
+			const done = `Saved ${who(res.registration)}.${missing.length ? ` Still to fix in other parts: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}` : ""}`;
+			const { seen: _seen, ...rest } = s;
+			return count > 1 ? { state: rest, done } : { state: list(s), done };
 		},
 	},
 	async render(admin, view) {
