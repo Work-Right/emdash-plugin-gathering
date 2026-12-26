@@ -747,6 +747,72 @@
       "created_at": "2026-12-25T22:57:52.113267-08:00",
       "updated_at": "2026-12-25T22:57:52.113267-08:00",
       "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"ef1c1d9\",\"confidence\":90}"
+    },
+    {
+      "id": 69,
+      "change_id": "4da6cc42-256c-4820-9674-55a6ac75d712",
+      "node_type": "action",
+      "title": "EPG-24: fixed review findings (orientation, honest outcomes, section deletion, retry order); PR 18",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T23:12:55.448788-08:00",
+      "updated_at": "2026-12-25T23:12:55.448788-08:00",
+      "metadata_json": "{\"branch\":\"EPG-24-sandboxed-content\",\"commit\":\"ec7c189\",\"confidence\":90}"
+    },
+    {
+      "id": 70,
+      "change_id": "72c9d542-759b-4fad-8540-b32ede839a93",
+      "node_type": "goal",
+      "title": "EPG-25: README shows comail 0.2's config",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T23:14:27.763568-08:00",
+      "updated_at": "2026-12-25T23:14:27.763568-08:00",
+      "metadata_json": "{\"branch\":\"EPG-25-comail-0.2-readme\",\"confidence\":95,\"prompt\":\"comail 0.2.0 is about to be released, and it removes comailEmail({ from }). Our README still shows it (lines 28 and 36). (from the coordinator session)\"}"
+    },
+    {
+      "id": 71,
+      "change_id": "44b883c8-d47f-4708-a1e6-e1532ca642c1",
+      "node_type": "action",
+      "title": "README: comail 0.2 under sandboxed, checked on a local site",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T23:17:20.850523-08:00",
+      "updated_at": "2026-12-25T23:17:20.850523-08:00",
+      "metadata_json": "{\"branch\":\"EPG-25-comail-0.2-readme\",\"commit\":\"16e895f\",\"confidence\":95}"
+    },
+    {
+      "id": 72,
+      "change_id": "5c24de4b-7cf7-47ca-a035-4ae2b797d61f",
+      "node_type": "goal",
+      "title": "EPG-26: measure the sandboxed build on a temporary Cloudflare site, then delete it",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-26T00:23:07.227777-08:00",
+      "updated_at": "2026-12-26T00:23:07.227777-08:00",
+      "metadata_json": "{\"branch\":\"EPG-26-cloudflare-test\",\"confidence\":95}"
+    },
+    {
+      "id": 73,
+      "change_id": "1b429e75-84fd-41a5-8880-210d4b1bfa33",
+      "node_type": "action",
+      "title": "Deployed gathering-test, ran guest, admin, broadcast, photo and load tests, deleted all resources by ID",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-26T00:23:07.246643-08:00",
+      "updated_at": "2026-12-26T00:23:07.246643-08:00",
+      "metadata_json": "{\"branch\":\"EPG-26-cloudflare-test\",\"confidence\":95}"
+    },
+    {
+      "id": 74,
+      "change_id": "1e588996-b33f-4fb6-b872-4126404ecb67",
+      "node_type": "outcome",
+      "title": "Everything passes at the caps except photos: imports of 3 MB and up exceed 50 ms CPU, and bursts of large photos overload D1",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-26T00:23:07.262728-08:00",
+      "updated_at": "2026-12-26T00:23:07.262728-08:00",
+      "metadata_json": "{\"branch\":\"EPG-26-cloudflare-test\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -1530,6 +1596,50 @@
       "weight": 1.0,
       "rationale": "Built and checked",
       "created_at": "2026-12-25T22:58:03.363370-08:00"
+    },
+    {
+      "id": 72,
+      "from_node_id": 68,
+      "to_node_id": 69,
+      "from_change_id": "87aae8b1-eab7-4664-bc47-c142ddb350e1",
+      "to_change_id": "4da6cc42-256c-4820-9674-55a6ac75d712",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Review fixes",
+      "created_at": "2026-12-25T23:12:55.463274-08:00"
+    },
+    {
+      "id": 73,
+      "from_node_id": 70,
+      "to_node_id": 71,
+      "from_change_id": "72c9d542-759b-4fad-8540-b32ede839a93",
+      "to_change_id": "44b883c8-d47f-4708-a1e6-e1532ca642c1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Implementation",
+      "created_at": "2026-12-25T23:17:20.865747-08:00"
+    },
+    {
+      "id": 74,
+      "from_node_id": 72,
+      "to_node_id": 73,
+      "from_change_id": "5c24de4b-7cf7-47ca-a035-4ae2b797d61f",
+      "to_change_id": "1b429e75-84fd-41a5-8880-210d4b1bfa33",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "test run",
+      "created_at": "2026-12-26T00:23:07.269730-08:00"
+    },
+    {
+      "id": 75,
+      "from_node_id": 73,
+      "to_node_id": 74,
+      "from_change_id": "1b429e75-84fd-41a5-8880-210d4b1bfa33",
+      "to_change_id": "1e588996-b33f-4fb6-b872-4126404ecb67",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "results",
+      "created_at": "2026-12-26T00:23:07.275116-08:00"
     }
   ]
 }

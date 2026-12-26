@@ -126,7 +126,9 @@ confirmation says so plainly.
 
 Limits, stated in the UI and the README:
 
-- 8 MB per photo, as in native (measured on Cloudflare in the spike).
+- 8 MB per photo, as in native. It works on Cloudflare, but goes over the CPU
+  limit, and many large photos opened at once overload the database
+  (`2026-12-26-cloudflare-test-findings.md`).
 - Between upload and import, the original is public to anyone who has its URL.
   EmDash serves `/_emdash/api/media/file/<ulid>` without sign-in. A copy that a
   cache or a person fetched in that window can outlive the delete.
@@ -200,8 +202,10 @@ Built in step 5 (2026-12-25), with these changes:
 - **800 people** at most, from at most 800 invites, registrations and waitlist
   rows. Beyond that, reading them all takes too many calls.
 - A lost task shows as stalled after 20 minutes.
-- Not measured: how fast Bluesky answers DMs, and any of this on Cloudflare
-  itself. If DMs are slow, the 15-second rule makes batches smaller.
+- Email batches were measured on Cloudflare
+  (`2026-12-26-cloudflare-test-findings.md`): 8 people a minute, and a killed
+  batch delayed the rest by 17 minutes. How fast Bluesky answers DMs wasn't. If
+  they're slow, the 15-second rule makes batches smaller.
 
 ## Admin pages
 
