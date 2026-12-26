@@ -12,39 +12,9 @@ import { Button, Checkbox, Input, InputArea, Select } from "@cloudflare/kumo";
 import { Plus, Trash } from "@phosphor-icons/react";
 import * as React from "react";
 
+import { autoName, BUILDER_FIELD_TYPES, WITH_LENGTH, WITH_OPTIONS, WITH_PLACEHOLDER } from "../forms/edit.js";
 import type { FieldCondition, FieldOption, FieldType, FormField } from "../forms/types.js";
 import { MoveButtons } from "./ui.js";
-
-export const BUILDER_FIELD_TYPES: Array<{ value: FieldType; label: string }> = [
-	{ value: "text", label: "Short text" },
-	{ value: "textarea", label: "Long text" },
-	{ value: "email", label: "Email" },
-	{ value: "tel", label: "Phone" },
-	{ value: "url", label: "Web address" },
-	{ value: "number", label: "Number" },
-	{ value: "date", label: "Date" },
-	{ value: "select", label: "Dropdown" },
-	{ value: "radio", label: "Choose one" },
-	{ value: "checkbox", label: "Checkbox" },
-	{ value: "checkbox-group", label: "Choose several" },
-	{ value: "hidden", label: "Hidden value" },
-	{ value: "agreement", label: "Agreement (waiver, code of conduct)" },
-	{ value: "heading", label: "Heading (display only)" },
-];
-
-const NON_ALNUM = /[^a-z0-9]+/g;
-const EDGE_UNDERSCORES = /^_+|_+$/g;
-
-/** Label → answer key: lowercase letters, digits and `_`, starting with a letter. */
-export function autoName(label: string): string {
-	const base = label.toLowerCase().replace(NON_ALNUM, "_").replace(EDGE_UNDERSCORES, "").slice(0, 63);
-	if (!base) return "";
-	return /^[a-z]/.test(base) ? base : `f_${base}`.slice(0, 64);
-}
-
-const WITH_OPTIONS = new Set<FieldType>(["select", "radio", "checkbox-group"]);
-const WITH_PLACEHOLDER = new Set<FieldType>(["text", "textarea", "email", "tel", "url", "number"]);
-const WITH_LENGTH = new Set<FieldType>(["text", "textarea", "email", "tel", "url"]);
 
 const optionalNumber = (v: string): number | undefined => {
 	if (v.trim() === "") return undefined;

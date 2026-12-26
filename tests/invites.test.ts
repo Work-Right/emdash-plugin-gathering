@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addInvites, inviteId, listInvites, matchInvite, removeInvite } from "../src/invites.js";
+import { addInvites, addInvitesBatch, inviteId, listInvites, matchInvite, removeInvite } from "../src/invites.js";
 import type { Invite } from "../src/storage.js";
 import { createFakeCollection } from "./fake-storage.js";
 
@@ -91,5 +91,22 @@ describe("listInvites / removeInvite", () => {
 		expect(await removeInvite(c, inviteId("allow", "p0.example"))).toBe(true);
 		expect(await listInvites(c, "allow")).toHaveLength(119);
 		expect(await removeInvite(c, "allow:missing")).toBe(false);
+	});
+});
+
+describe("addInvitesBatch", () => {
+	it("adds and skips what addInvites would, and never overwrites a pinned invite", async () => {
+		const entries = ["@Alice.Example", "", "nope", ALICE, "alice.example", "held.example"];
+		const held = { kind: "allow" as const, handle: "held.example", did: ALICE, createdAt: "before" };
+		const run = async (add: typeof addInvites) => {
+			const c = coll();
+			await c.put(inviteId("allow", "held.example"), held);
+			const { added, skipped } = await add(c, "allow", entries, NOW);
+			return { added: added.sort(), skipped: skipped.sort(), rows: await listInvites(c, "allow") };
+		};
+		const batch = await run(addInvitesBatch);
+		expect(batch).toEqual(await run(addInvites));
+		expect(batch.skipped).toEqual(["alice.example", "held.example", "nope"]);
+		expect(batch.rows).toContainEqual({ id: "allow:held.example", invite: held });
 	});
 });

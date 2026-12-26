@@ -1,5 +1,21 @@
 [
   {
+    "hash": "d45e2fac7bacb83b099b7438739ce2f0ba4827bf",
+    "short_hash": "d45e2fa",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T21:09:32-08:00",
+    "message": "Merge remote-tracking branch 'origin/main' into EPG-21-admin-fixes",
+    "files_changed": 0
+  },
+  {
+    "hash": "e977f47912e60fa9f4d66e7cf0a51c150510dac1",
+    "short_hash": "e977f47",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T19:02:43-08:00",
+    "message": "fix(EPG-19): never return an error from the public route; cap cards at 200\n\nAnswers on the public route are cached for a minute, so a returned refusal\nwould be too. The card cap now matches the 200 people attendees lists. The\nchangelog entry waits until the sandboxed build is published.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 8
+  },
+  {
     "hash": "4268369a9acc645f5558143d7b5262e3e064de17",
     "short_hash": "4268369",
     "author": "Bryan Guffey",

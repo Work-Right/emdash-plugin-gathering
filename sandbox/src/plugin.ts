@@ -2,6 +2,7 @@ import type { SandboxedPlugin } from "emdash/plugin";
 
 import { createSiteHandlers } from "../../src/routes/site.js";
 import { createVisitorHandlers, declineInput, registerInput, waitlistJoinInput } from "../../src/routes/visitor.js";
+import { adminRoute } from "./admin/route.js";
 import { sandboxRoute } from "./route.js";
 
 const GUEST = "content:read";
@@ -9,7 +10,7 @@ type Options = { siteGuests: boolean };
 /** Photo storage arrives with the photo step; no route here reads photo bytes. */
 const site = (o: Options) => createSiteHandlers({ ...o, bucket: async () => null });
 
-/** The registry build: the npm plugin's guest routes, run by EmDash's sandbox. */
+/** The registry build: the npm plugin's guest routes and Block Kit admin pages, run by EmDash's sandbox. */
 const plugin: SandboxedPlugin = {
 	routes: {
 		me: { permission: GUEST, handler: sandboxRoute((o) => createVisitorHandlers(o).me) },
@@ -18,6 +19,8 @@ const plugin: SandboxedPlugin = {
 		"waitlist/join": { permission: GUEST, handler: sandboxRoute((o) => createVisitorHandlers(o).waitlistJoin, { input: waitlistJoinInput }) },
 		sections: { permission: GUEST, handler: sandboxRoute((o) => site(o).sections) },
 		attendees: { public: true, cacheControl: "public, max-age=60", handler: sandboxRoute((o) => site(o).attendees, { public: true }) },
+		// Editors get in here for the invite-only content page to come. adminRoute checks the role each page needs.
+		admin: { permission: "content:edit_any", handler: adminRoute },
 	},
 };
 

@@ -2,6 +2,7 @@ import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 import { expect, it } from "vitest";
 
 import { STORAGE } from "../../src/storage.js";
+import { PAGES } from "../src/admin/route.js";
 import plugin from "../src/plugin.js";
 import { collectionName } from "../src/route.js";
 
@@ -18,9 +19,20 @@ it("asks for nothing beyond the appview", async () => {
 	}
 });
 
-it("has one public route, and Subscriber access on the rest", () => {
+it("has one public route, Subscriber access on guest routes, and Editor access at least on the admin one", () => {
 	const routes = Object.entries(plugin.routes ?? {}) as Array<[string, { public?: boolean; permission?: string }]>;
-	expect(routes.map(([name]) => name).sort()).toEqual(["attendees", "decline", "me", "register", "sections", "waitlist/join"]);
+	expect(routes.map(([name]) => name).sort()).toEqual(["admin", "attendees", "decline", "me", "register", "sections", "waitlist/join"]);
 	expect(routes.filter(([, r]) => r.public).map(([name]) => name)).toEqual(["attendees"]);
-	for (const [name, route] of routes) if (!route.public) expect(route.permission, name).toBe("content:read");
+	// Each admin page then checks its own role: see admin.test.ts.
+	for (const [name, route] of routes) if (!route.public) expect(route.permission, name).toBe(name === "admin" ? "content:edit_any" : "content:read");
+});
+
+it("declares every admin page and widget it answers for, and no others", async () => {
+	const host = await createPluginRuntimeTestHost();
+	try {
+		const { pages = [], widgets = [] } = host.manifest.admin;
+		expect([...pages.map((p) => p.path), ...widgets.map((w) => `widget:${w.id}`)].sort()).toEqual(Object.keys(PAGES).sort());
+	} finally {
+		await host.dispose();
+	}
 });

@@ -12,25 +12,17 @@ import { Badge, Button, Input, InputArea, Select } from "@cloudflare/kumo";
 import { ArrowLeft, CheckCircle, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import * as React from "react";
 
+import { cleanField, forwardConditions, NEW_FORM, reconcile, slugify, updateField } from "../forms/edit.js";
 import type { FormDefinition, FormField, FormPage } from "../forms/types.js";
 import type { StoredForm } from "../storage.js";
 import { ApiError, call, messageOf, ROLE } from "./api.js";
-import { autoName, FieldRow } from "./field-row.js";
+import { FieldRow } from "./field-row.js";
 import { EmptyState, ErrorBanner, formatDateTime, Loading, PageHeader, RequireRole, StatusNote } from "./ui.js";
 
 interface FormsList {
 	forms: Array<{ id: string; form: StoredForm }>;
 	activeFormId: string | null;
 }
-
-const NEW_FORM: FormDefinition = {
-	name: "",
-	slug: "",
-	settings: { deadline: null, submitLabel: "I'm in", declineLabel: "Can't make it", confirmationMessage: "" },
-	pages: [{ fields: [] }],
-};
-
-const slugify = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
 
 /** ISO ⇄ the value of a datetime-local input (local time). */
 function toLocalInput(iso: string | null): string {
@@ -44,50 +36,6 @@ function fromLocalInput(v: string): string | null {
 	if (!v) return null;
 	const d = new Date(v);
 	return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/** Only what the definition schema accepts: drop empties and leftovers from earlier types. */
-function cleanField(f: FormField): FormField {
-	const out: FormField = { id: f.id, type: f.type, label: f.label, name: f.name, required: f.type === "heading" ? false : f.required, width: f.width };
-	if (f.placeholder) out.placeholder = f.placeholder;
-	if (f.helpText) out.helpText = f.helpText;
-	if (f.defaultValue) out.defaultValue = f.defaultValue;
-	const v = Object.fromEntries(Object.entries(f.validation ?? {}).filter(([, n]) => n !== undefined));
-	if (Object.keys(v).length) out.validation = v;
-	if (["select", "radio", "checkbox-group"].includes(f.type)) out.options = f.options ?? [];
-	if (f.type === "agreement" && f.agreement) out.agreement = f.agreement;
-	if (f.condition && f.type !== "heading") out.condition = f.condition;
-	return out;
-}
-
-/**
- * Keep references valid after structural edits: the email-field setting
- * must name an existing email field, and a condition must name a field
- * that still exists. (A condition pointing at a *later* field is left for
- * the organizer to fix: see `forwardConditions`.)
- */
-export function reconcile(d: FormDefinition): FormDefinition {
-	const fields = d.pages.flatMap((p) => p.fields);
-	const names = new Set(fields.filter((f) => f.type !== "heading").map((f) => f.name));
-	const emailField = d.settings.emailField && fields.some((f) => f.type === "email" && f.name === d.settings.emailField) ? d.settings.emailField : null;
-	return {
-		...d,
-		settings: { ...d.settings, emailField },
-		pages: d.pages.map((p) => ({ ...p, fields: p.fields.map((f) => (f.condition && !names.has(f.condition.field) ? { ...f, condition: undefined } : f)) })),
-	};
-}
-
-/** Messages for conditions whose controller comes after the field (the server rejects those). */
-export function forwardConditions(d: FormDefinition): string[] {
-	const seen = new Set<string>();
-	const out: string[] = [];
-	for (const f of d.pages.flatMap((p) => p.fields)) {
-		if (f.condition && !seen.has(f.condition.field)) {
-			out.push(`${f.label || f.name} depends on “${f.condition.field}”, which comes after it. Move it up, or change the condition.`);
-		}
-		seen.add(f.name);
-	}
-	return out;
 }
 
 function toDefinition(d: FormDefinition): FormDefinition {
@@ -138,28 +86,7 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 	// Not through `change`: a rename passes through intermediate names (even
 	// "") while the organizer types, so references follow the field instead
 	// of being reconciled away mid-edit.
-	const setField = (pi: number, fi: number, patch: Partial<FormField>) =>
-		setDef((d) => {
-			if (!d) return d;
-			const before = d.pages[pi]!.fields[fi]!;
-			const renamed = patch.name !== undefined && patch.name !== before.name ? { from: before.name, to: patch.name } : null;
-			let emailField = d.settings.emailField ?? null;
-			// A renamed email field keeps being the email field; one that stops being an email field isn't.
-			if (renamed && emailField === renamed.from) emailField = renamed.to;
-			if (patch.type && patch.type !== "email" && before.type === "email" && emailField === (renamed?.to ?? before.name)) emailField = null;
-			return {
-				...d,
-				settings: { ...d.settings, emailField },
-				pages: d.pages.map((p, i) => ({
-					...p,
-					fields: p.fields.map((f, j) => {
-						const next = i === pi && j === fi ? { ...f, ...patch } : f;
-						// Keep dependants pointing at a renamed controller.
-						return renamed && next.condition?.field === renamed.from ? { ...next, condition: { ...next.condition, field: renamed.to } } : next;
-					}),
-				})),
-			};
-		});
+	const setField = (pi: number, fi: number, patch: Partial<FormField>) => setDef((d) => (d ? updateField(d, pi, fi, patch) : d));
 	const removeField = (pi: number, fi: number) =>
 		change((d) => ({ ...d, pages: d.pages.map((p, i) => ({ ...p, fields: p.fields.filter((_, j) => !(i === pi && j === fi)) })) }));
 	const moveField = (pi: number, fi: number, dir: "up" | "down") =>
