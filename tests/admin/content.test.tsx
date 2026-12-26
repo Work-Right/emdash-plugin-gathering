@@ -180,6 +180,44 @@ describe("Invite-only content page", () => {
 		expect(upload.body).toBe(ok1);
 	});
 
+	it("clears a rejected photo's error once a later photo action works", async () => {
+		api();
+		render(<ContentPage />);
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Schedule" }));
+		const gif = new File([new Uint8Array(10)], "anim.gif", { type: "image/gif" });
+		fireEvent.change(screen.getByLabelText("Add photos"), { target: { files: [gif] } });
+		expect(await screen.findByText(/anim\.gif isn't a JPEG/)).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Alt text for photo 1"), { target: { value: "The barn at dusk" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save alt text for photo 1" }));
+		expect(await screen.findByText("Alt text saved.")).toBeTruthy();
+		expect(screen.queryByText(/anim\.gif/)).toBeNull();
+	});
+
+	it("keeps an upload's errors when another photo is changed while it's still running", async () => {
+		const stub = api();
+		const real = stub.fetchMock.getMockImplementation()!;
+		let finish = () => {};
+		const held = new Promise<void>((resolve) => (finish = resolve));
+		stub.fetchMock.mockImplementation(async (input, init) => {
+			if (String(input).includes("photos/upload")) await held;
+			return real(input, init);
+		});
+		render(<ContentPage />);
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Schedule" }));
+		const gif = new File([new Uint8Array(10)], "anim.gif", { type: "image/gif" });
+		const png = new File([new Uint8Array(10)], "a.png", { type: "image/png" });
+		fireEvent.change(screen.getByLabelText("Add photos"), { target: { files: [gif, png] } });
+		expect(await screen.findByText("Uploading 1 of 1…")).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Alt text for photo 1"), { target: { value: "The barn at dusk" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save alt text for photo 1" }));
+		await waitFor(() => expect(stub.callsTo("photos/alt")).toHaveLength(1));
+		await new Promise((r) => setTimeout(r, 30));
+		expect(screen.getByText(/anim\.gif isn't a JPEG/)).toBeTruthy();
+		finish();
+		expect(await screen.findByText(/Added 1 photo\./)).toBeTruthy();
+		expect(screen.getByText(/anim\.gif isn't a JPEG/)).toBeTruthy();
+	});
+
 	it("shows people below Editor an access notice", async () => {
 		api({ role: 30 });
 		render(<ContentPage />);

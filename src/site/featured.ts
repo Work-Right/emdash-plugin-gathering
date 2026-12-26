@@ -31,24 +31,26 @@ const isConfirmed = (r: Registration | null): boolean => r?.status === "confirme
 export interface ConsoleAttendee {
 	did: string;
 	name: string | null;
+	/** The verified handle saved with the registration: who this is when the form has no `name` field. */
+	handle: string | null;
 	shown: boolean;
 	blurb: string;
 }
 
-/** Every confirmed registrant, shown cards first in their order, then by name. */
+/** Every confirmed registrant, shown cards first in their order, then by name or handle. */
 export async function consoleAttendees(c: FeaturedCollections): Promise<ConsoleAttendee[]> {
 	const regs = (await queryAll(c.registrations, { where: { status: "confirmed" } })).map((r) => r.data);
 	const cards = await c.featured.getMany(regs.map((r) => r.did));
 	const rows = regs.map((r) => {
 		const card = cards.get(r.did);
-		const name = typeof r.answers.name === "string" ? r.answers.name : null;
-		return { row: { did: r.did, name, shown: card?.shown ?? false, blurb: card?.blurb ?? "" }, position: card?.position ?? 0 };
+		const name = (typeof r.answers.name === "string" && r.answers.name.trim()) || null;
+		return { row: { did: r.did, name, handle: r.handle, shown: card?.shown ?? false, blurb: card?.blurb ?? "" }, position: card?.position ?? 0 };
 	});
 	rows.sort(
 		(a, b) =>
 			Number(b.row.shown) - Number(a.row.shown) ||
 			(a.row.shown ? a.position - b.position : 0) ||
-			(a.row.name ?? "").localeCompare(b.row.name ?? "") ||
+			(a.row.name ?? a.row.handle ?? "").localeCompare(b.row.name ?? b.row.handle ?? "") ||
 			a.row.did.localeCompare(b.row.did),
 	);
 	return rows.map((r) => r.row);

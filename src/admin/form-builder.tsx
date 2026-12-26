@@ -122,9 +122,12 @@ function Editor({ id, onDone }: { id: string | null; onDone: (message: string | 
 				setConflict(true);
 			} else {
 				if (e instanceof ApiError && Array.isArray(e.details?.issues)) {
+					// The server's message repeats every issue; the list below shows them.
 					setIssues((e.details.issues as Array<{ message?: unknown }>).map((i) => String(i.message ?? "")).filter(Boolean));
+					setError("The form wasn't saved. Fix these first:");
+				} else {
+					setError(messageOf(e, "The form couldn't be saved."));
 				}
-				setError(messageOf(e, "The form couldn't be saved."));
 			}
 		} finally {
 			setSaving(false);

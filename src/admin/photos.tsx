@@ -105,6 +105,8 @@ export function PhotoManager({ sectionId, photos, onChanged }: { sectionId: stri
 	const [errors, setErrors] = React.useState<string[]>([]);
 	const [note, setNote] = React.useState<string | null>(null);
 	const [busy, setBusy] = React.useState(false);
+	// Read when a row action finishes, which can be after an upload it started before.
+	const uploading = React.useRef(false);
 	const inputId = React.useId();
 
 	const pick = async (files: FileList | null) => {
@@ -115,6 +117,7 @@ export function PhotoManager({ sectionId, photos, onChanged }: { sectionId: stri
 		setErrors(problems);
 		setNote(null);
 		setBusy(true);
+		uploading.current = true;
 		let added = 0;
 		for (const [i, file] of ok.entries()) {
 			setNote(`Uploading ${i + 1} of ${ok.length}…`);
@@ -127,8 +130,18 @@ export function PhotoManager({ sectionId, photos, onChanged }: { sectionId: stri
 			}
 		}
 		setBusy(false);
+		uploading.current = false;
 		setNote(added ? `Added ${added} photo${added === 1 ? "" : "s"}. Give each one alt text to show it on the site.` : null);
 		if (added) onChanged();
+	};
+
+	/** A row action worked: old upload errors are done with, but not those of an upload still running. */
+	const rowChanged = (message: string) => {
+		if (!uploading.current) {
+			setErrors([]);
+			setNote(message);
+		}
+		onChanged();
 	};
 
 	return (
@@ -156,7 +169,7 @@ export function PhotoManager({ sectionId, photos, onChanged }: { sectionId: stri
 			{photos.length ? (
 				<ul className="space-y-2">
 					{photos.map((p, i) => (
-						<PhotoRow key={`${p.id}:${p.alt}`} photo={p} index={i} count={photos.length} onChanged={(m) => { setNote(m); onChanged(); }} />
+						<PhotoRow key={`${p.id}:${p.alt}`} photo={p} index={i} count={photos.length} onChanged={rowChanged} />
 					))}
 				</ul>
 			) : (
