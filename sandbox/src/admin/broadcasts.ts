@@ -2,14 +2,15 @@ import type { RouteContext } from "emdash";
 import * as v from "valibot";
 
 import { AUDIENCES, type Audience, audienceCounts, audienceLabels, CHANNELS, type Channel, recipientsFor, resolveExtras } from "../../../src/broadcasts/audiences.js";
+import { checkMessage, sendTest, testInput } from "../../../src/broadcasts/message.js";
 import { GatheringError } from "../../../src/errors.js";
 import { parseEntries } from "../../../src/invites.js";
-import { checkMessage, createBroadcastHandlers } from "../../../src/routes/broadcasts.js";
+import { DEFAULT_DM_PDS } from "../../../src/settings.js";
 import type { BroadcastRecipient } from "../../../src/storage.js";
-import { integer, object } from "../../../src/validation.js";
+import { integer, object, parseInput } from "../../../src/validation.js";
 import { BAD_SESSION, type BatchedBroadcast, dmConfig, limited, loadPeople, MAX_PEOPLE, progressOf, requireDm, resendTo, retryBroadcast, sendBroadcast, UNCONFIRMED } from "../broadcasts.js";
-import { actions, banner, type Block, button, confirm, header, jsonBytes, note, selectField, textField } from "./blocks.js";
-import { ADMIN, type Admin, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
+import { actions, banner, type Block, button, col, confirm, header, jsonBytes, note, selectField, slot, table, textField } from "./blocks.js";
+import { type Admin, ADMIN, formBlock, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
 
 const SHOW = ["all", "failed", "pending", "sent"] as const;
 const state = object({
@@ -82,18 +83,13 @@ async function compose(admin: Admin, view: View<State>): Promise<Block[]> {
 		actions(go(view, "Back to broadcasts", START)),
 		header("New broadcast"),
 		...(problem ? [banner(problem, undefined, "alert")] : []),
-		{
-			type: "form",
-			block_id: view.formId("message"),
-			fields: [
+		formBlock(view, "review", "Review", [
 				selectField("channel", "Send as", CHANNELS.map((value) => ({ value, label: channelLabels[value] })), draft?.channel ?? "email"),
 				selectField("audience", "Audience", [...audiences, { value: NOBODY, label: "Nobody: only the people added below" }], draft ? (draft.audience ?? NOBODY) : "invited"),
 				textField("extras", "Also include: email addresses, handles or DIDs, one per line", draft?.extras.join("\n"), true),
 				{ ...textField("subject", "Subject", draft?.subject), condition: { field: "channel", eq: "email" } },
 				textField("body", "Message", draft?.body, true),
-			],
-			submit: { label: "Review", action_id: "review" },
-		},
+			]),
 		note("Emails take light markdown: ## Heading, - item, 1. item, **bold**, _italic_, [label](https://…). DMs take up to 1,000 characters, and links become tappable."),
 		note("DMs reach only people who allow messages from anyone or follow the sending account. Set that account up in this plugin's settings."),
 	];
@@ -136,12 +132,7 @@ async function review(admin: Admin, view: View<State>): Promise<Block[]> {
 				? []
 				: [button("send", `Send to ${people(count)}`, view.value(`${draft.id}:${count}`), { style: "primary", ...confirm(`Send this ${kind}?`, `It goes to ${people(count)}. You can't take it back.`, "Send", false) })]),
 		),
-		{
-			type: "form",
-			block_id: view.formId("test"),
-			fields: [textField("to", email ? "Send a test first, to this address" : "Send a test first, to this handle")],
-			submit: { label: "Send test", action_id: "test" },
-		},
+		formBlock(view, "test", "Send test", [textField("to", email ? "Send a test first, to this address" : "Send a test first, to this handle")]),
 	];
 }
 
@@ -158,19 +149,17 @@ async function history(admin: Admin, view: View<State>): Promise<Block[]> {
 	return [
 		header("Broadcasts"),
 		actions(go(view, "New broadcast", { view: "compose" }, "primary")),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No broadcasts sent yet.",
-			columns: [
-				{ key: "message", label: "Message" },
-				{ key: "channel", label: "Sent as" },
-				{ key: "to", label: "People", format: "number" },
-				{ key: "status", label: "Status", format: "badge" },
-				{ key: "sent", label: "Sent", format: "relative_time" },
-				{ key: "open", label: "", format: "element" },
+		table(
+			"No broadcasts sent yet.",
+			[
+				col("message", "Message"),
+				col("channel", "Sent as"),
+				col("to", "People", "number"),
+				col("status", "Status", "badge"),
+				col("sent", "Sent", "relative_time"),
+				slot("open"),
 			],
-			rows: page.items.map(({ id, data }) => ({
+			page.items.map(({ id, data }) => ({
 				message: title(data),
 				channel: channelLabels[data.channel],
 				to: data.recipientCount,
@@ -178,7 +167,7 @@ async function history(admin: Admin, view: View<State>): Promise<Block[]> {
 				sent: data.createdAt,
 				open: go(view, "Open", { view: "detail", id }),
 			})),
-		},
+		),
 		...pager(view, page),
 	];
 }
@@ -246,17 +235,15 @@ async function detail(admin: Admin, view: View<State>): Promise<Block[]> {
 				: []),
 			...SHOW.map((s) => go(view, showLabels[s], { view: "detail", id, show: s }, s === show && !(idle && failed + pending > 0) ? "primary" : undefined)),
 		),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No one here.",
-			columns: [
-				{ key: "who", label: "Recipient" },
-				{ key: "status", label: "Status", format: "badge" },
-				{ key: "why", label: "Details" },
-				{ key: "again", label: "", format: "element" },
+		table(
+			"No one here.",
+			[
+				col("who", "Recipient"),
+				col("status", "Status", "badge"),
+				col("why", "Details"),
+				slot("again"),
 			],
-			rows: page.items.map(({ data: r }) => {
+			page.items.map(({ data: r }) => {
 				const who = (b.channel === "email" ? r.email : r.handle) ?? r.handle ?? r.email ?? r.did ?? r.key;
 				return {
 					who,
@@ -267,7 +254,7 @@ async function detail(admin: Admin, view: View<State>): Promise<Block[]> {
 						: {}),
 				};
 			}),
-		},
+		),
 		...(from >= 0 || page.hasMore
 			? [actions(...(from >= 0 ? [go(view, "First page", here)] : []), ...(page.hasMore && last !== undefined ? [go(view, "Next page", { ...here, from: last })] : []))]
 			: []),
@@ -296,7 +283,7 @@ export const broadcastsPage: Page<State> = {
 			const to = str(values, "to");
 			if (!to) throw GatheringError.badRequest("Enter who the test goes to.");
 			const { channel, subject, body } = draft;
-			const res = await createBroadcastHandlers().test({ ...admin.ctx, ...(admin.ctx.http ? { http: limited(admin.ctx.http) } : {}), input: { channel, to, subject, body } } as unknown as RouteContext);
+			const res = await sendTest({ ...admin.ctx, ...(admin.ctx.http ? { http: limited(admin.ctx.http) } : {}) } as unknown as RouteContext, parseInput(testInput, { channel, to, subject, body }), DEFAULT_DM_PDS);
 			return { done: res.message };
 		},
 		async send(admin, _s, { arg }) {

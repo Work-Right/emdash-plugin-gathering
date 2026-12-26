@@ -4,14 +4,31 @@ import type { Broadcast, BroadcastRecipient, Featured, Invite, Photo, Registrati
 import { createFakeCollection } from "./fake-storage.js";
 
 /** Map-backed KV covering the subset of KVAccess the plugin uses. */
-export function fakeKv(): Pick<KVAccess, "get" | "set" | "delete" | "list"> {
+export function fakeKv(): KVAccess {
 	const store = new Map<string, unknown>();
+	const revisions = new Map<string, string>();
+	let writes = 0;
+	const write = (key: string, value: unknown) => {
+		store.set(key, structuredClone(value));
+		revisions.set(key, `r${++writes}`);
+		return revisions.get(key)!;
+	};
+	const revisionOf = (key: string) => (store.has(key) ? revisions.get(key)! : null);
 	return {
+		async getVersioned<T>(key: string) {
+			return store.has(key) ? { value: structuredClone(store.get(key)) as T, revision: revisionOf(key)! } : null;
+		},
+		async compareAndSet(key: string, expected: string | null, value: unknown) {
+			return revisionOf(key) === expected ? { applied: true as const, revision: write(key, value) } : { applied: false as const };
+		},
+		async compareAndDelete(key: string, expected: string) {
+			return { applied: revisionOf(key) === expected && store.delete(key) };
+		},
 		async get<T>(key: string) {
 			return (store.has(key) ? structuredClone(store.get(key)) : null) as T | null;
 		},
 		async set(key: string, value: unknown) {
-			store.set(key, structuredClone(value));
+			write(key, value);
 		},
 		async delete(key: string) {
 			return store.delete(key);

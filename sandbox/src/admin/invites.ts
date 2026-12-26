@@ -4,8 +4,8 @@ import { GatheringError } from "../../../src/errors.js";
 import { addInvitesBatch, parseEntries, removeInvite } from "../../../src/invites.js";
 import { object } from "../../../src/validation.js";
 import { promoteWaitlistEntry, removeWaitlistEntry } from "../../../src/waitlist.js";
-import { actions, type Block, button, confirm, header, note, textField } from "./blocks.js";
-import { ADMIN, type Admin, go, type Page, pager, ROWS, str, type View } from "./page.js";
+import { actions, type Block, button, col, confirm, header, note, slot, table, textField } from "./blocks.js";
+import { type Admin, ADMIN, formBlock, go, type Page, pager, ROWS, str, type View } from "./page.js";
 
 /** Each invite added is one database write behind a single storage call. */
 export const ADD_MAX = 200;
@@ -28,29 +28,22 @@ async function invites(admin: Admin, view: View<State>, kind: "allow" | "latePas
 	const page = await admin.storage.invites.query({ where: { kind }, orderBy: { handle: "asc" }, limit: ROWS, ...(cursor ? { cursor } : {}) });
 	const list = LISTS[kind];
 	return [
-		{
-			type: "form",
-			block_id: view.formId("add"),
-			fields: [textField("entries", `Handles or DIDs, one per line (up to ${ADD_MAX} at a time)`, "", true)],
-			submit: { label: list.add, action_id: "add" },
-		},
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: list.empty,
-			columns: [
-				{ key: "handle", label: "Handle" },
-				{ key: "did", label: "DID", format: "code" },
-				{ key: "added", label: "Added", format: "relative_time" },
-				{ key: "remove", label: "", format: "element" },
+		formBlock(view, "add", list.add, [textField("entries", `Handles or DIDs, one per line (up to ${ADD_MAX} at a time)`, "", true)]),
+		table(
+			list.empty,
+			[
+				col("handle", "Handle"),
+				col("did", "DID", "code"),
+				col("added", "Added", "relative_time"),
+				slot("remove"),
 			],
-			rows: page.items.map(({ id, data }) => ({
+			page.items.map(({ id, data }) => ({
 				handle: data.handle ?? "—",
 				did: data.did ?? "Not signed in yet",
 				added: data.createdAt,
 				remove: button("remove", "Remove", view.value(id), confirm("Remove this invite?", `Remove ${data.handle ?? data.did ?? id} from the ${list.label.toLowerCase()}?`, "Remove")),
 			})),
-		},
+		),
 		...pager(view, page),
 	];
 }
@@ -65,19 +58,17 @@ async function waitlist(admin: Admin, view: View<State>): Promise<Block[]> {
 	]);
 	return [
 		note(waiting + promoted ? `${waiting} waiting · ${promoted} promoted` : "Signed-in guests without an invite can ask to join from the site."),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No one on the waitlist yet.",
-			columns: [
-				{ key: "who", label: "Handle" },
-				{ key: "email", label: "Email" },
-				{ key: "status", label: "Status", format: "badge" },
-				{ key: "joined", label: "Joined", format: "relative_time" },
-				{ key: "promote", label: "", format: "element" },
-				{ key: "remove", label: "", format: "element" },
+		table(
+			"No one on the waitlist yet.",
+			[
+				col("who", "Handle"),
+				col("email", "Email"),
+				col("status", "Status", "badge"),
+				col("joined", "Joined", "relative_time"),
+				slot("promote"),
+				slot("remove"),
 			],
-			rows: page.items.map(({ id, data }) => {
+			page.items.map(({ id, data }) => {
 				const who = data.handle ?? data.did;
 				return {
 					who,
@@ -90,7 +81,7 @@ async function waitlist(admin: Admin, view: View<State>): Promise<Block[]> {
 					remove: button("unlist", "Remove", view.value(id), confirm("Remove from the waitlist?", `Remove ${who} from the waitlist? Any invite they hold stays.`, "Remove")),
 				};
 			}),
-		},
+		),
 		...pager(view, page),
 	];
 }

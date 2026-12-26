@@ -400,7 +400,7 @@ Admin pages live in `src/admin/` (`adminEntry` is `emdash-plugin-gathering/admin
 
 ### The sandboxed build
 
-`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet, and so far it has the guest routes (`me`, `register`, `decline`, `waitlist/join`, `sections` and `attendees`) and the admin pages for invites, registrations, the form and broadcasts. It never goes into the npm package, and changes nothing for sites using that.
+`sandbox/` is a second build of this plugin for EmDash's plugin registry, where sites install it in a sandbox. It isn't published yet. It has the guest routes (`me`, `register`, `decline`, `waitlist/join`, `sections`, `photos/file` and `attendees`) and every admin page: invites, registrations, the form, broadcasts, invite-only content with photos, and who's coming. It never goes into the npm package, and changes nothing for sites using that.
 
 ```sh
 cd sandbox
@@ -409,8 +409,9 @@ pnpm test                       # runs the built plugin in EmDash's own sandbox 
 pnpm typecheck
 ```
 
-It runs the same handlers from `src/routes/`, with two differences for the site calling it:
+It runs the same handlers from `src/routes/`, with a few differences for the site calling it:
 - **Answers are wrapped.** EmDash's own envelope is the same, but `data` holds `{ ok: true, data }`, or `{ ok: false, error: { code, status, message, details? } }` for a refusal. Check `ok`: a refusal arrives as HTTP 200, because sandboxed routes can't set a status. EmDash's own checks, like a missing sign-in, still answer 401.
+- **`photos/file` isn't wrapped.** It answers with the image, or with a 404 and a short text.
 - **`siteGuests` is a plugin setting** ("Accept guests signed in by the site"), off by default, instead of an option in `astro.config.mjs`.
 
 Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pages can't:
@@ -423,6 +424,17 @@ Its admin pages do what the npm plugin's do, except where EmDash's sandboxed pag
 - **An interrupted send isn't repeated.** If a batch dies while messaging someone, that person is marked "May have arrived", and only you can send to them again. If an email provider reports an error for a message it did deliver, though, Retry sends it again: the plugin can't tell.
 - **Without an email provider**, the page can't warn you before you press Send: the broadcast stops at the first email and says why. Send yourself a test first.
 - **The DM account** must be hosted on bsky.social. Its handle and app password are in the plugin's settings, and the plugin signs in about once an hour while sending.
+
+- **It holds up to** 200 sections, 200 updates, 500 photos and 200 who's-coming cards.
+
+**Photos are imported from the Media Library**, because sandboxed plugins have no bucket and their pages can't upload files. You upload the photo there, then pick it on the plugin's content page. The plugin copies it into its own storage without its metadata, checks the copy, deletes the original from the library, and only then shows the photo to guests. Know this before you use it:
+- **The original is public until the import finishes.** Anyone with its link can open it without signing in. A copy that someone downloaded or a cache kept in that time isn't affected by the delete.
+- **An import that's cut off says so.** The content page names the file until the import is done. The plugin keeps trying on its own, and you can press "Try again", or stop the import while the original hasn't been touched.
+- **The plugin can't check that the stored file is gone.** It checks that the library no longer lists the photo, but if EmDash fails to remove the file behind it, EmDash only writes that to its log (as of 1.8.0), and the public link keeps working. To be sure, use "Copy URL" in the Media Library before importing, and open that link afterwards.
+- **The plugin can't tell whether a page uses the image.** If one does, the image disappears from that page.
+- **Phone photos keep the right way up.** That one note is kept from a JPEG's metadata. A PNG or WebP stored on its side is refused, and stays in the library.
+- **Photos can be up to 8 MB**, JPEG, PNG or WebP. They're stored in the site's database, where they take about a third more space than the file.
+- **It asks for access to the whole Media Library** (read and delete), because EmDash has no smaller permission. It only touches the images you import.
 
 ## Releasing
 
