@@ -1,6 +1,6 @@
 {
 	"name": "emdash-plugin-gathering",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "Invite-only gatherings for EmDash: atproto-keyed invites, a registration form builder, broadcasts, invite-only content, and admin pages",
 	"keywords": [
 		"emdash",

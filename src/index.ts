@@ -14,7 +14,7 @@ import { DEFAULT_DM_PDS, parsePdsOrigin, SETTINGS_SCHEMA } from "./settings.js";
 import { STORAGE } from "./storage.js";
 
 export const PLUGIN_ID = "gathering";
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 /** The npm package name; EmDash imports `createPlugin` and the admin entry by it. Must match package.json. */
 export const PACKAGE_NAME = "emdash-plugin-gathering";
 
