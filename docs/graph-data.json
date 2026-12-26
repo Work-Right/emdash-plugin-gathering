@@ -340,6 +340,28 @@
       "created_at": "2026-12-25T14:37:01.897135-08:00",
       "updated_at": "2026-12-25T14:37:01.897135-08:00",
       "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":93}"
+    },
+    {
+      "id": 32,
+      "change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "node_type": "action",
+      "title": "EPG-18: accept only EmDash's own hook-failure text and an error class name before the marker",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:45:12.130917-08:00",
+      "updated_at": "2026-12-25T18:45:12.130917-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"commit\":\"f383b5d\",\"confidence\":92}"
+    },
+    {
+      "id": 33,
+      "change_id": "00d7b350-f2c6-45b8-b61d-2ccf3ffc5ab1",
+      "node_type": "outcome",
+      "title": "EPG-18: narrower prefix passes 409 tests; own code still wins over the marker, as agreed",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:45:12.155903-08:00",
+      "updated_at": "2026-12-25T18:45:12.155903-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":90}"
     }
   ],
   "edges": [
