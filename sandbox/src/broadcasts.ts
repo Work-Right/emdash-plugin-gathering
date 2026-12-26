@@ -4,7 +4,7 @@ import * as v from "valibot";
 
 import { didsForHandles, type HttpLike } from "../../src/appview.js";
 import { buildPeople, type Person, type Recipient } from "../../src/broadcasts/audiences.js";
-import { claimRun, createBroadcast, giveUpAfterAttempts, type LedgerCollections, rowId, settled } from "../../src/broadcasts/ledger.js";
+import { claimRun, createBroadcast, giveUpAfterAttempts, type LedgerCollections, releaseRun, rowId, settled } from "../../src/broadcasts/ledger.js";
 import { GatheringError } from "../../src/errors.js";
 import { getActiveForm } from "../../src/forms/store.js";
 import { createDmSession, type DmConfig, type DmSession, resolveHandle, sendDm } from "../../src/messaging/bsky-dm.js";
@@ -59,6 +59,8 @@ export interface BatchedBroadcast extends Broadcast {
 	phase?: "sending" | null;
 	/** Code of the failure that stopped the last run. */
 	stopped?: string | null;
+	/** The run its tasks belong to. */
+	chain?: string;
 	/** When a run was last started or a batch last finished. */
 	batchAt?: string;
 }
@@ -76,6 +78,8 @@ export interface BroadcastContext extends Omit<PluginContext, "storage"> {
 
 const task = object({
 	id: v.string(),
+	/** The run this belongs to. Retrying a stalled broadcast starts another, and the first one's task may still turn up. */
+	chain: v.string(),
 	/** Rows up to this `order` are done with. */
 	after: integer,
 	/** Last row to send to; all of them otherwise. */
@@ -171,7 +175,7 @@ async function start(ctx: BroadcastContext, first: Task, now: Date) {
 	} catch (error) {
 		// One person sent to again says nothing about how the broadcast itself went.
 		const one = first.until !== undefined;
-		await ctx.storage.broadcasts.updateIf(first.id, { where: { phase: "sending" }, set: { phase: null, ...(one ? {} : { stopped: "NOT_SCHEDULED" }) } });
+		await ctx.storage.broadcasts.updateIf(first.id, { where: { chain: first.chain }, set: { phase: null, ...(one ? {} : { stopped: "NOT_SCHEDULED" }) } });
 		ctx.log.error("broadcast not scheduled", { error: String(error) });
 		const message = one
 			? "The site couldn't schedule that. Press Send again once more."
@@ -196,7 +200,7 @@ const TOO_SLOW = "TOO_SLOW";
 /** Sign-in failures that waiting won't fix. */
 const REFUSED_SIGN_INS = new Set(["AuthenticationRequired", "AuthFactorTokenRequired", "AccountTakedown", "InvalidRequest"]);
 /** Our session is no good, whoever the message was for. */
-const BAD_SESSION = /^(ExpiredToken|InvalidToken|AuthRequired|AuthenticationRequired|HTTP_401)$/;
+export const BAD_SESSION = /^(ExpiredToken|InvalidToken|AuthRequired|AuthenticationRequired|HTTP_401)$/;
 
 /** Save the message and everyone it goes to, and schedule the first batch. False when `id` was already sent. */
 export async function sendBroadcast(
@@ -211,16 +215,18 @@ export async function sendBroadcast(
 		},
 		deleteMany: (ids: string[]) => rows.deleteMany(ids),
 	};
-	const fresh: Pick<BatchedBroadcast, "phase" | "batchAt"> = { phase: "sending", batchAt: now.toISOString() };
+	const chain = crypto.randomUUID();
+	const fresh: Pick<BatchedBroadcast, "phase" | "batchAt" | "chain"> = { phase: "sending", batchAt: now.toISOString(), chain };
 	const created = await createBroadcast({ broadcasts, broadcastRecipients: chunked } as unknown as LedgerCollections, { ...input, ...fresh }, now);
 	if (!created) return false;
 	await broadcasts.updateIf(input.id, { where: { runId: created.run }, set: { runId: null, runHeartbeatAt: null } });
-	await start(ctx, { id: input.id, after: -1 }, now);
+	await start(ctx, { id: input.id, chain, after: -1 }, now);
 	return true;
 }
 
 /** Start another run, unless one is going. */
-async function restart(ctx: BroadcastContext, first: Task, now: Date) {
+async function restart(ctx: BroadcastContext, first: Omit<Task, "chain">, now: Date) {
+	const chain = crypto.randomUUID();
 	const current = await ctx.storage.broadcasts.getVersioned(first.id);
 	if (!current) throw GatheringError.notFound("Broadcast not found.");
 	const busy = GatheringError.conflict("This broadcast is already sending.");
@@ -229,6 +235,7 @@ async function restart(ctx: BroadcastContext, first: Task, now: Date) {
 	const res = await ctx.storage.broadcasts.compareAndSet(first.id, current.revision, {
 		...current.value,
 		phase: "sending",
+		chain,
 		batchAt: now.toISOString(),
 		runId: null,
 		runHeartbeatAt: null,
@@ -236,7 +243,7 @@ async function restart(ctx: BroadcastContext, first: Task, now: Date) {
 		...(progress === "stalled" ? { stopped: "STALLED" } : {}),
 	});
 	if (!res.applied) throw busy;
-	await start(ctx, first, now);
+	await start(ctx, { ...first, chain }, now);
 }
 
 /** Try everyone not reached yet, once each, except the unconfirmed. */
@@ -272,6 +279,7 @@ export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () =
 		if (batch.putOff && (__emdash?.retryCount ?? 0) < TASK_RETRIES) throw new Error(`put off: ${batch.stopped}`);
 		result = batch;
 	} finally {
+		if (result?.superseded) return releaseRun(broadcasts as StorageCollection<Broadcast>, id, run);
 		const more = result === null || result.more;
 		// One person sent to again says nothing about the rest of the run.
 		const settledFor = result !== null && (until === undefined || result.stopped !== null);
@@ -282,6 +290,7 @@ export async function runBatch(ctx: BroadcastContext, data: unknown, clock: () =
 		if (result?.more && held.applied) {
 			await schedule(ctx, { ...current, after: result.cursor }, clock());
 		}
+		if (result && !result.more && result.dm) await forgetSession(ctx.kv);
 	}
 }
 
@@ -290,13 +299,17 @@ interface Batch {
 	cursor: number;
 	more: boolean;
 	stopped: string | null;
+	dm: boolean;
+	/** Another run has replaced this one, so nothing was sent. */
+	superseded?: boolean;
 	/** Nobody was tried, for a reason that may pass: worth EmDash running this task again. */
 	putOff?: boolean;
 }
 
-async function sendRows(ctx: BroadcastContext, { id, after, until, retry, again }: Task, elapsed: () => number, clock: () => Date): Promise<Batch> {
+async function sendRows(ctx: BroadcastContext, { id, chain, after, until, retry, again }: Task, elapsed: () => number, clock: () => Date): Promise<Batch> {
 	const rows = ctx.storage.broadcastRecipients;
 	const broadcast = await ctx.storage.broadcasts.get(id);
+	if (broadcast?.chain !== chain) return { cursor: after, more: false, stopped: null, dm: false, superseded: true };
 	const page = await rows.query({
 		where: {
 			broadcastId: id,
@@ -310,9 +323,10 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry, again 
 		if (r.errorCode === UNCONFIRMED) return r.updatedAt === again;
 		return r.status === "pending" || (retry !== undefined && r.updatedAt < retry);
 	});
-	const end = (stopped: string | null) => ({ cursor: after, more: false, stopped });
-	if (!broadcast || !page.items.length) return end(null);
-	if (!todo.length) return { cursor: page.items.at(-1)!.data.order, more: page.hasMore, stopped: null };
+	const dm = broadcast.channel === "dm";
+	const end = (stopped: string | null) => ({ cursor: after, more: false, stopped, dm });
+	if (!page.items.length) return end(null);
+	if (!todo.length) return { cursor: page.items.at(-1)!.data.order, more: page.hasMore, stopped: null, dm };
 
 	// Claiming, reading, the last save, releasing, scheduling the next task, and one log line.
 	let left = CALLS - 8;
@@ -371,12 +385,14 @@ async function sendRows(ctx: BroadcastContext, { id, after, until, retry, again 
 		}
 	}
 	if (outcome.length) await save(outcome);
-	if (trouble === "NOT_CONFIGURED") stopped = trouble;
+	// A session refused as soon as it was made won't be any better next time.
+	const refused = trouble !== null && BAD_SESSION.test(trouble);
+	if (trouble === "NOT_CONFIGURED" || (refused && sender.fresh)) stopped = trouble;
 	const nobody = stopped === null && cursor === after && (trouble !== null || !sentAll);
 	const more = stopped === null && !nobody && (trouble !== null || !sentAll || page.hasMore);
-	if (broadcast.channel === "dm" && (!more || (trouble !== null && trouble !== TOO_SLOW))) await forgetSession(ctx.kv);
+	if (refused) await forgetSession(ctx.kv);
 	if (nobody) return { ...end(trouble ?? TOO_SLOW), putOff: true };
-	return { cursor, more, stopped };
+	return { cursor, more, stopped, dm };
 }
 
 type Failure = Extract<SendResult, { ok: false }>;
@@ -384,6 +400,8 @@ type Failure = Extract<SendResult, { ok: false }>;
 interface Sender {
 	/** Calls made to get ready. */
 	setup: number;
+	/** Whether it signed in for this batch. */
+	fresh?: boolean;
 	/** The most calls this row takes: preparing, claiming and sending. */
 	cost(row: BroadcastRecipient): number;
 	/** Whatever can fail before a send. Otherwise what was found out, and rows to save with the claim. */
@@ -447,6 +465,7 @@ async function dmSender(
 	}
 	return {
 		setup,
+		fresh: setup > 5,
 		cost: (row) => (row.did || dids.has(row.handle ?? "") ? 3 : 5),
 		async prepare(row) {
 			if (row.did) return { found: {}, save: [] };

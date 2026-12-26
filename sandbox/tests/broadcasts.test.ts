@@ -525,7 +525,7 @@ describe("the DM account's session", () => {
 		expect(limited.runs).toBe(6);
 		const refused = await signInFails("AuthenticationRequired", 401);
 		expect(refused.runs).toBe(1);
-		expect(refused.page.text).toContain("Stopped at AuthenticationRequired");
+		expect(refused.page.text).toContain("Bluesky refused the DM account");
 		expect(delivered).toHaveLength(1);
 	});
 });
@@ -576,7 +576,35 @@ describe("saved sessions", () => {
 	});
 });
 
+it("says at once when the app password doesn't allow DMs", async () => {
+	await invite(2);
+	onDm = () => Response.json({ error: "InvalidToken", message: "Bad token scope" }, { status: 400 });
+	const s = await sendMessage({ channel: "dm", audience: "invited" });
+	expect(await runTasks()).toBe(2);
+	await refresh(s);
+	expect(s.text).toContain("Allow access to your direct messages");
+	expect((await rows()).map((r) => [r.status, r.attempts])).toEqual([["pending", 0], ["pending", 0]]);
+});
+
 describe("retrying", () => {
+	it("leaves a run it replaced nothing to do", async () => {
+		const s = await sendMessage({ extras: addresses(12).join("\n") });
+		const [old] = [...world.tasks.values()];
+		world.tasks.clear();
+		time.now += 21 * 60_000;
+		await refresh(s);
+		await s.press("Retry");
+		onEmail = () => {
+			throw new Error("the old run sent something");
+		};
+		await batch(old!.data);
+		expect(await world.storage.broadcasts.query({})).toMatchObject({ items: [{ data: { phase: "sending", runId: null, stopped: "STALLED" } }] });
+		onEmail = () => {};
+		await runTasks();
+		expect(delivered).toEqual(addresses(12));
+	});
+
+
 	it("tries each person once, even when the retry itself dies and resumes", async () => {
 		const tried: string[] = [];
 		onEmail = (to) => {
@@ -782,6 +810,13 @@ describe("the page", () => {
 		await s.press("Send again");
 		await runTasks();
 		expect(delivered).toEqual(["g1@example.com", "g0@example.com"]);
+	});
+
+	it("refuses extra people it couldn't show again", async () => {
+		const s = await (await on("/broadcasts")).press("New broadcast");
+		await s.submit("review", { audience: "nobody", extras: Array(100).fill("語".repeat(300)).join("\n"), subject: "Hi", body: "Hello" });
+		expect(s.problem).toMatch(/at most 100 extra people/);
+		expect((await on("/broadcasts")).problem).toBeUndefined();
 	});
 
 	it("shows a long email back without breaking the page", async () => {

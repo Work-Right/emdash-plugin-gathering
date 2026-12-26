@@ -7,7 +7,7 @@ import { parseEntries } from "../../../src/invites.js";
 import { checkMessage, createBroadcastHandlers } from "../../../src/routes/broadcasts.js";
 import type { BroadcastRecipient } from "../../../src/storage.js";
 import { integer, object } from "../../../src/validation.js";
-import { type BatchedBroadcast, dmConfig, limited, loadPeople, MAX_PEOPLE, progressOf, requireDm, resendTo, retryBroadcast, sendBroadcast, UNCONFIRMED } from "../broadcasts.js";
+import { BAD_SESSION, type BatchedBroadcast, dmConfig, limited, loadPeople, MAX_PEOPLE, progressOf, requireDm, resendTo, retryBroadcast, sendBroadcast, UNCONFIRMED } from "../broadcasts.js";
 import { actions, banner, type Block, button, confirm, header, jsonBytes, note, selectField, textField } from "./blocks.js";
 import { ADMIN, type Admin, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
 
@@ -60,7 +60,7 @@ function check(message: Omit<Draft, "id">) {
 	checkMessage(message.channel, message);
 	if (message.subject.length > 300) throw GatheringError.badRequest("The subject can be at most 300 characters.");
 	if (message.body.length > 20_000 || jsonBytes(message.body) > BOX_BYTES) throw GatheringError.badRequest("That message is too long. Keep it under 20,000 characters.");
-	if (message.extras.length > MAX_EXTRAS || message.extras.some((e) => e.length > 320)) throw GatheringError.badRequest(`Add at most ${MAX_EXTRAS} extra people.`);
+	if (message.extras.length > MAX_EXTRAS || jsonBytes(message.extras) > BOX_BYTES || message.extras.some((e) => e.length > 320)) throw GatheringError.badRequest(`Add at most ${MAX_EXTRAS} extra people.`);
 	if (!message.audience && !message.extras.length) throw GatheringError.badRequest("Choose an audience, or add people by hand.");
 }
 
@@ -185,6 +185,7 @@ async function history(admin: Admin, view: View<State>): Promise<Block[]> {
 
 function whyStopped(channel: Channel, code: string): string {
 	if (code === "NOT_CONFIGURED") return channel === "email" ? "Stopped: this site has no email provider. Choose one in EmDash's email settings." : "Stopped: the DM account isn't set up in this plugin's settings.";
+	if (channel === "dm" && BAD_SESSION.test(code)) return "Stopped: Bluesky refused the DM account. Check its app password in this plugin's settings, and that it was made with “Allow access to your direct messages”.";
 	if (code === "STALLED") return "Stopped partway.";
 	if (code === "TOO_SLOW") return "Stopped: the service that sends these is answering too slowly.";
 	if (code === "NOT_SCHEDULED") return "Not started: the site couldn't schedule it.";

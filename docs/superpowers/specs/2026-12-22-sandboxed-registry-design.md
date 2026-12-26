@@ -187,8 +187,9 @@ Built in step 5 (2026-12-25), with these changes:
   EmDash encrypts secret settings but not plugin state, and only when it looks
   like a generated app password (one a person chose could be guessed). It's
   deleted when the run ends.
-- **A batch that reaches nobody** (Bluesky down, sign-ins limited) fails, so
-  EmDash runs it again for about half an hour before it shows as stopped.
+- **A batch that gets nowhere** because signing in failed or everything was too
+  slow fails, so EmDash runs it again for about half an hour before it shows as
+  stopped. A temporary failure of one person's message still stops the run.
 - **800 people** at most, from at most 800 invites, registrations and waitlist
   rows. Beyond that, reading them all takes too many calls.
 - A lost task shows as stalled after 20 minutes.

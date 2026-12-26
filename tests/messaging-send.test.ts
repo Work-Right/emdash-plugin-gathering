@@ -132,6 +132,10 @@ describe("sendEmail with a marked error (sandboxed email plugins)", () => {
 		expect(await thrown(`${REFUSED} x`, { name: "EmailNotConfiguredError" })).toMatchObject({ code: "NOT_CONFIGURED", retryable: true });
 	});
 
+	it.each(["Hook timeout after 5000ms", "Error: Plugin mail exceeded wall-time limit of 30000ms during hook:email:deliver"])("says a send EmDash gave up on may have gone out: %s", async (message) => {
+		expect(await thrown(message)).toMatchObject({ code: "SEND_FAILED", retryable: true, maybeSent: true });
+	});
+
 	it.each(["No email provider is configured. Install one.", "Error: No email provider is configured. Install one.", "Email is not configured. No email provider is available."])(
 		"knows a missing provider by its message, since the sandboxes drop the name: %s",
 		async (message) => {
