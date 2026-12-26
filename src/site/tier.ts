@@ -1,4 +1,5 @@
 import type { Tier } from "../identity.js";
+import type { Photo } from "../storage.js";
 
 /**
  * The one visibility rule (ported from buildtreat's site/tier.ts). Every
@@ -17,10 +18,11 @@ export function canSee(tier: Tier, visibility: Visibility): boolean {
 
 /**
  * A photo follows its section, and an uncaptioned photo is organizer-only
- * until it gets alt text.
+ * until it gets alt text. So is one whose import hasn't finished: its original
+ * may still be public.
  */
-export function canSeePhoto(tier: Tier, sectionVisibility: Visibility, alt: string): boolean {
-	return canSee(tier, sectionVisibility) && (alt !== "" || tier === "organizer");
+export function canSeePhoto(tier: Tier, sectionVisibility: Visibility, photo: Pick<Photo, "alt" | "pending">): boolean {
+	return canSee(tier, sectionVisibility) && ((photo.alt !== "" && !photo.pending) || tier === "organizer");
 }
 
 /** What a page renders as: organizers see the invited view; drafts stay in the editor. */

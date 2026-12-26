@@ -5,6 +5,7 @@ import type { Tier } from "../identity.js";
 import type { Photo, Section } from "../storage.js";
 import type { PhotoBucket } from "./bucket.js";
 import { imageSize } from "./image-size.js";
+import { swapPositions } from "./order.js";
 import { stripReason } from "./strip-metadata.js";
 import { type PhotoType, sniffPhotoType } from "./photo-types.js";
 import { canSeePhoto } from "./tier.js";
@@ -65,25 +66,30 @@ export async function addPhoto(
 	sectionId: string,
 	photo: PreparedPhoto,
 	now: string,
+	/** An import's photo: a known id, so trying again adds nothing twice, and `pending` until its original is gone. */
+	importing?: { id: string; alt: string },
 ): Promise<string> {
 	const section = await c.sections.get(sectionId);
 	if (!section) throw GatheringError.notFound("Section not found.");
 	// Updates render in the stream without photos, so they don't take any.
 	if (section.kind === "update") throw GatheringError.badRequest("Updates don't take photos. Add them to a section.");
-	const id = crypto.randomUUID();
+	const id = importing?.id ?? crypto.randomUUID();
 	await bucket.put(id, photo.bytes, { httpMetadata: { contentType: photo.contentType } });
 	try {
-		await c.photos.put(id, {
+		// Never over a row that's there: another try at the same import may have finished.
+		await c.photos.compareAndSet(id, null, {
 			sectionId,
-			alt: "",
+			alt: capAlt(importing?.alt ?? ""),
 			width: photo.width,
 			height: photo.height,
 			contentType: photo.contentType,
 			position: await nextPosition(c.photos, sectionId),
 			createdAt: now,
+			...(importing ? { pending: true } : {}),
 		});
 	} catch (error) {
-		await bucket.delete(id).catch(() => undefined);
+		// Another try at this import may have finished with these bytes, so an import cleans up after itself instead.
+		if (!importing) await bucket.delete(id).catch(() => undefined);
 		throw error;
 	}
 	// The section may have been deleted while the bytes uploaded: its delete
@@ -135,7 +141,7 @@ export async function setPhotoAlt(photos: StorageCollection<Photo>, id: string, 
 	return res.applied;
 }
 
-/** Swap with the neighbour in its section, then renumber that section 1..n. */
+/** Swap with the neighbour in its section. */
 export async function movePhoto(photos: StorageCollection<Photo>, id: string, direction: "up" | "down"): Promise<boolean> {
 	const photo = await photos.get(id);
 	if (!photo) return false;
@@ -143,10 +149,8 @@ export async function movePhoto(photos: StorageCollection<Photo>, id: string, di
 	const i = list.findIndex((p) => p.id === id);
 	const j = direction === "up" ? i - 1 : i + 1;
 	if (i < 0 || j < 0 || j >= list.length) return false;
-	const order = [...list];
-	[order[i], order[j]] = [order[j]!, order[i]!];
-	for (const [idx, row] of order.entries()) {
-		if (row.photo.position !== idx + 1) await photos.updateIf(row.id, { where: {}, set: { position: idx + 1 } });
+	for (const { index, position } of swapPositions(list.map((p) => p.photo.position), i, j)) {
+		await photos.updateIf(list[index]!.id, { where: {}, set: { position } });
 	}
 	return true;
 }
@@ -194,6 +198,6 @@ export async function photoForViewer(c: PhotoCollections, id: string, tier: Tier
 	const photo = await c.photos.get(id);
 	if (!photo) return null;
 	const section = await c.sections.get(photo.sectionId);
-	if (!section || !canSeePhoto(tier, section.visibility, photo.alt)) return null;
+	if (!section || !canSeePhoto(tier, section.visibility, photo)) return null;
 	return photo;
 }

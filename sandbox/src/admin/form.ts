@@ -20,8 +20,8 @@ import { activateForm, getActiveForm, getForm, saveForm } from "../../../src/for
 import { FIELD_TYPES, type FieldCondition, type FieldOption, type FieldType, type FormDefinition, type FormField as Question } from "../../../src/forms/types.js";
 import type { StoredForm } from "../../../src/storage.js";
 import { integer, object } from "../../../src/validation.js";
-import { actions, banner, type Block, button, confirm, type FormField, header, note, numberField, type Option, selectField, textField, toggleField } from "./blocks.js";
-import { ADMIN, type Admin, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
+import { actions, banner, type Block, button, col, confirm, type FormField, header, note, numberField, type Option, selectField, slot, table, textField, toggleField } from "./blocks.js";
+import { type Admin, ADMIN, formBlock, go, type Page, pager, ROWS, str, type Values, type View } from "./page.js";
 
 const text = v.optional(v.string());
 const state = object({
@@ -94,18 +94,16 @@ async function forms(admin: Admin, view: View<State>): Promise<Block[]> {
 	return [
 		header("Registration form"),
 		note("Guests register with the active form. Only one form is active at a time."),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No forms yet. Name one below to start.",
-			columns: [
-				{ key: "name", label: "Form" },
-				{ key: "status", label: "Status", format: "badge" },
-				{ key: "updated", label: "Updated", format: "relative_time" },
-				{ key: "edit", label: "", format: "element" },
-				{ key: "activate", label: "", format: "element" },
+		table(
+			"No forms yet. Name one below to start.",
+			[
+				col("name", "Form"),
+				col("status", "Status", "badge"),
+				col("updated", "Updated", "relative_time"),
+				slot("edit"),
+				slot("activate"),
 			],
-			rows: page.items.map(({ id, data }) => ({
+			page.items.map(({ id, data }) => ({
 				name: data.name,
 				status: STATUS[data.status],
 				updated: data.updatedAt,
@@ -121,9 +119,9 @@ async function forms(admin: Admin, view: View<State>): Promise<Block[]> {
 							),
 						}),
 			})),
-		},
+		),
 		...pager(view, page),
-		{ type: "form", block_id: view.formId("create"), fields: [textField("name", "New form's name")], submit: { label: "Create form", action_id: "create" } },
+		formBlock(view, "create", "Create form", [textField("name", "New form's name")]),
 	];
 }
 
@@ -159,19 +157,17 @@ async function overview(admin: Admin, view: View<State>): Promise<Block[]> {
 			go(here, "Form settings", { ...s, view: "settings" }),
 			go(here, "Form pages", { ...s, view: "pages" }),
 		),
-		{
-			type: "table",
-			page_action_id: "go",
-			empty_text: "No questions yet.",
-			columns: [
-				{ key: "number", label: "No." },
-				{ key: "label", label: "Question" },
-				{ key: "type", label: "Type" },
-				{ key: "when", label: "Asked" },
-				{ key: "edit", label: "", format: "element" },
-				{ key: "move", label: "", format: "element" },
+		table(
+			"No questions yet.",
+			[
+				col("number", "No."),
+				col("label", "Question"),
+				col("type", "Type"),
+				col("when", "Asked"),
+				slot("edit"),
+				slot("move"),
 			],
-			rows: shown.map(({ field, pi, number }, i) => {
+			shown.map(({ field, pi, number }, i) => {
 				const moves: Option[] = [];
 				if (from + i > 0 || pi > 0) moves.push({ label: "Up", value: here.value(`up:${field.id}`) });
 				if (from + i < all.length - 1 || pi < form.pages.length - 1) moves.push({ label: "Down", value: here.value(`down:${field.id}`) });
@@ -184,7 +180,7 @@ async function overview(admin: Admin, view: View<State>): Promise<Block[]> {
 					...(moves.length ? { move: { type: "menu", action_id: "move", label: "Move", items: moves } } : {}),
 				};
 			}),
-		},
+		),
 		...(all.length > ROWS ? [actions(...(from > 0 ? [turn("Previous questions", from - ROWS)] : []), ...(from + ROWS < all.length ? [turn("More questions", from + ROWS)] : []))] : []),
 	];
 }
@@ -241,10 +237,7 @@ async function settings(admin: Admin, view: View<State>): Promise<Block[]> {
 		header(`${form.name}: settings`),
 		...stale(view, found),
 		note("After the deadline, only people with a late pass can register or edit. Leave the date empty for no deadline."),
-		{
-			type: "form",
-			block_id: view.formId("settings"),
-			fields: [
+		formBlock(view, "saveSettings", "Save settings", [
 				textField("name", "Form name", form.name),
 				textField("slug", "Slug (lowercase letters, digits and dashes)", form.slug),
 				{ type: "date_input", action_id: "date", label: "Deadline date", initial_value: at.date },
@@ -254,9 +247,7 @@ async function settings(admin: Admin, view: View<State>): Promise<Block[]> {
 				textField("submitLabel", "Confirm button", s.submitLabel),
 				textField("declineLabel", "Decline button", s.declineLabel),
 				textField("confirmationMessage", "Confirmation message", s.confirmationMessage, true),
-			],
-			submit: { label: "Save settings", action_id: "saveSettings" },
-		},
+			]),
 	];
 }
 
@@ -270,12 +261,7 @@ async function pages(admin: Admin, view: View<State>): Promise<Block[]> {
 		header(`${form.name}: pages`),
 		...stale(view, found),
 		note("Split a long form into pages. Move a question past the top or bottom of its page to put it on the next one."),
-		{
-			type: "form",
-			block_id: view.formId("titles"),
-			fields: form.pages.map((p, i) => textField(`title${i}`, `Page ${i + 1} title (optional)`, p.title ?? "")),
-			submit: { label: "Save titles", action_id: "saveTitles" },
-		},
+		formBlock(view, "saveTitles", "Save titles", form.pages.map((p, i) => textField(`title${i}`, `Page ${i + 1} title (optional)`, p.title ?? ""))),
 		actions(
 			...(form.pages.length < MAX_PAGES ? [button("addPage", "Add page", view.value())] : []),
 			...(form.pages.length > 1
@@ -297,17 +283,12 @@ async function add(admin: Admin, view: View<State>): Promise<Block[]> {
 	return [
 		actions(back(view)),
 		header("Add question"),
-		{
-			type: "form",
-			block_id: view.formId("add"),
-			fields: [
+		formBlock(view, "startQuestion", "Continue", [
 				selectField("type", "Type", BUILDER_FIELD_TYPES, "text"),
 				...(form.pages.length > 1
 					? [selectField("page", "Page", form.pages.map((p, i) => ({ label: p.title ? `${i + 1}: ${p.title}` : String(i + 1), value: String(i) })), String(form.pages.length - 1))]
 					: []),
-			],
-			submit: { label: "Continue", action_id: "startQuestion" },
-		},
+			]),
 	];
 }
 
@@ -410,7 +391,7 @@ async function question(admin: Admin, view: View<State>): Promise<Block[]> {
 		header(isNew ? `New question: ${typeLabel(f.type)}` : f.label),
 		...stale(view, found),
 		...(view.state.type && !isNew ? [note(`The type changes to ${typeLabel(f.type)} when you save.`)] : []),
-		{ type: "form", block_id: view.formId("question"), fields, submit: { label: isNew ? "Add question" : "Save question", action_id: "saveQuestion" } },
+		formBlock(view, "saveQuestion", isNew ? "Add question" : "Save question", fields),
 	];
 }
 

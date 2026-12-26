@@ -5,7 +5,7 @@ import { GatheringError } from "./errors.js";
 /**
  * Input validation shared by both builds. valibot rather than zod, which
  * alone is bigger than the registry's 256 KB bundle cap. Use these helpers
- * instead of valibot's own `object`, `looseObject` and `record`: those accept
+ * instead of valibot's own `object`, `strictObject` and `record`: those accept
  * arrays, and `record` drops keys such as `constructor`, a legal field name.
  */
 
@@ -17,13 +17,20 @@ const recordOnly = v.check<unknown, string>(isRecord, "Expected an object.");
 /** An object with these fields; unknown keys are dropped. */
 export const object = <const E extends v.ObjectEntries>(entries: E) => v.pipe(v.unknown(), recordOnly, v.object(entries));
 
-/** An object with these fields; unknown keys are kept. */
-export const looseObject = <const E extends v.ObjectEntries>(entries: E) =>
-	v.pipe(v.unknown(), recordOnly, v.looseObject(entries));
-
-/** An object with these fields; unknown keys are refused. */
+/** An object with these fields; unknown keys are refused. Built on `object`: valibot's own costs another kilobyte. */
 export const strictObject = <const E extends v.ObjectEntries>(entries: E) =>
-	v.pipe(v.unknown(), recordOnly, v.strictObject(entries));
+	v.pipe(
+		v.unknown(),
+		recordOnly,
+		v.rawCheck(({ dataset, addIssue }) => {
+			const input = dataset.value;
+			if (!isRecord(input)) return;
+			for (const [key, value] of Object.entries(input)) {
+				if (!Object.hasOwn(entries, key)) addIssue({ message: `There's no “${key.slice(0, 60)}” setting.`, path: [{ type: "object", origin: "key", input, key, value }] });
+			}
+		}),
+		v.object(entries),
+	);
 
 /** Any object, every key kept except a smuggled `__proto__`. */
 export const record = v.pipe(

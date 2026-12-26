@@ -121,7 +121,7 @@ describe("alt, move, delete", () => {
 		const [a, b, c] = [await addPhoto(s, s.bucket, sid, prepared(), "t"), await addPhoto(s, s.bucket, sid, prepared(), "t"), await addPhoto(s, s.bucket, sid, prepared(), "t")];
 		await deletePhoto(s.photos, s.bucket, b);
 		expect(await movePhoto(s.photos, c, "up")).toBe(true);
-		expect((await photosFor(s.photos, [sid])).get(sid)!.map((p) => [p.id, p.photo.position])).toEqual([[c, 1], [a, 2]]);
+		expect((await photosFor(s.photos, [sid])).get(sid)!.map((p) => p.id)).toEqual([c, a]);
 		expect(await movePhoto(s.photos, c, "up")).toBe(false);
 		expect(s.bucket.objects.has(b)).toBe(false);
 	});

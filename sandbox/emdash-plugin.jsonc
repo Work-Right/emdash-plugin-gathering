@@ -7,7 +7,8 @@
 	"author": { "name": "Work-Right" },
 	"security": { "url": "https://github.com/Work-Right/emdash-plugin-gathering/security" },
 	"description": "Invite-only gatherings: guests register with their atproto account.",
-	"capabilities": ["network:request", "email:send"],
+	// The media ones are for photo imports: read an image, then delete it from the library.
+	"capabilities": ["network:request", "email:send", "media:read", "media:bytes:read", "media:write"],
 	// The second is for broadcast DMs: only senders on bsky.social work.
 	"allowedHosts": ["public.api.bsky.app", "bsky.social"],
 	// src/storage.ts STORAGE, with the names the registry allows (tests/manifest.test.ts).
@@ -20,7 +21,9 @@
 		"sections": { "indexes": ["kind", "position", "publishedAt"] },
 		"photos": { "indexes": ["sectionId", "position"] },
 		"featured": { "indexes": ["shown", "position"] },
-		"waitlist": { "indexes": ["status", "createdAt"] }
+		"waitlist": { "indexes": ["status", "createdAt"] },
+		// Only in this build: photo bytes (src/photo-store.ts).
+		"photo_chunks": { "indexes": ["photoId"] }
 	},
 	"admin": {
 		// Each page and widget needs an entry in PAGES (src/admin/route.ts).
@@ -28,7 +31,9 @@
 			{ "path": "/invites", "label": "Invites", "icon": "users", "group": "Gathering" },
 			{ "path": "/registrations", "label": "Registrations", "icon": "list", "group": "Gathering" },
 			{ "path": "/form", "label": "Registration form", "icon": "document", "group": "Gathering" },
-			{ "path": "/broadcasts", "label": "Broadcasts", "icon": "envelope", "group": "Gathering" }
+			{ "path": "/broadcasts", "label": "Broadcasts", "icon": "envelope", "group": "Gathering" },
+			{ "path": "/content", "label": "Invite-only content", "icon": "image", "group": "Gathering" },
+			{ "path": "/whos-coming", "label": "Who's coming", "icon": "star", "group": "Gathering" }
 		],
 		"widgets": [{ "id": "registrations", "title": "Registrations", "size": "third" }],
 		"settingsSchema": {

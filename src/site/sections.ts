@@ -2,6 +2,7 @@ import type { StorageCollection } from "emdash";
 
 import { GatheringError } from "../errors.js";
 import { queryAll, type Section, type SectionKind, type SectionVisibility } from "../storage.js";
+import { swapPositions } from "./order.js";
 
 /**
  * Invited and hidden site sections, and dated updates (ported from
@@ -118,18 +119,14 @@ export async function saveSection(
 	return { id, revision: res.revision };
 }
 
-/** Swap with the neighbour, then renumber the page 1..n. False at either end or if missing. */
+/** Swap with the neighbour. False at either end or if missing. */
 export async function moveSection(coll: Coll, id: string, direction: "up" | "down", now: string): Promise<boolean> {
 	const list = await listSections(coll);
 	const i = list.findIndex((s) => s.id === id);
 	const j = direction === "up" ? i - 1 : i + 1;
 	if (i < 0 || j < 0 || j >= list.length) return false;
-	const order = [...list];
-	[order[i], order[j]] = [order[j]!, order[i]!];
-	for (const [idx, row] of order.entries()) {
-		if (row.section.position !== idx + 1) {
-			await coll.updateIf(row.id, { where: {}, set: { position: idx + 1, updatedAt: now } });
-		}
+	for (const { index, position } of swapPositions(list.map((s) => s.section.position), i, j)) {
+		await coll.updateIf(list[index]!.id, { where: {}, set: { position, updatedAt: now } });
 	}
 	return true;
 }

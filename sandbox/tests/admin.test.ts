@@ -57,14 +57,15 @@ describe("access", () => {
 		await storage.registrations.put(ALICE, registration(ALICE, { answers: { name: "Secret Alice" } }));
 		for (const [page, { actions: own, start }] of Object.entries(PAGES)) {
 			const carried = JSON.stringify({ s: start, a: ALICE, f: "x" });
+			const editors = page === "/content";
 			const tries: unknown[] = [{ type: "page_load", page }];
 			for (const action_id of ["go", ...Object.keys(own)]) {
 				tries.push({ type: "block_action", page, action_id, value: carried }, { type: "form_submit", page, action_id, block_id: carried, values: {} });
 			}
-			for (const user of [undefined, null, as(10), as(40), { ...ADMIN, role: "50" }, { ...ADMIN, role: undefined }]) {
+			for (const user of [undefined, null, as(10), as(30), ...(editors ? [] : [as(40)]), { ...ADMIN, role: "50" }, { ...ADMIN, role: undefined }]) {
 				for (const input of tries) {
 					const response = await send(input, user);
-					expect(response.blocks, JSON.stringify(input)).toEqual([{ type: "banner", variant: "alert", title: expect.stringMatching(/^Only Admins can /) }]);
+					expect(response.blocks, JSON.stringify(input)).toEqual([{ type: "banner", variant: "alert", title: expect.stringMatching(editors ? /^Only Editors and Admins can edit invite-only content/ : /^Only Admins can /) }]);
 					expect(world.made).toEqual([]);
 				}
 			}

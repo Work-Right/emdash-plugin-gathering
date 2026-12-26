@@ -28,3 +28,17 @@ export function pngWithText(width: number, height: number, text = "Comment\0came
 		...chunk("IEND", []),
 	]);
 }
+
+/** A PNG of exactly `bytes` bytes, for size limits: its image data is filler (`fill` tells two apart). */
+export function pngOfSize(bytes: number, fill = 7): Uint8Array {
+	const small = pngWithText(4, 3, "");
+	const iend = small.length - 12;
+	const out = new Uint8Array(bytes);
+	const start = small.slice(0, 33);
+	const data = bytes - start.length - 12 - 12;
+	out.set(start);
+	out.set([...be32(data), ...[..."IDAT"].map((c) => c.charCodeAt(0))], start.length);
+	for (let i = 0; i < data; i++) out[start.length + 8 + i] = (i * fill) & 255;
+	out.set(small.slice(iend), bytes - 12);
+	return out;
+}

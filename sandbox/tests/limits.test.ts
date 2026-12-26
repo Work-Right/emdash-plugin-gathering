@@ -3,7 +3,10 @@ import { expect, it } from "vitest";
 
 import { ACTIVE_FORM_KEY } from "../../src/forms/store.js";
 import type { StoredForm } from "../../src/storage.js";
+import { createFakeCollection } from "../../tests/fake-storage.js";
 import { fakeCtx, fakeKv, fakeStorage, visitor } from "../../tests/fixtures.js";
+import { CAPS } from "../src/caps.js";
+import { type PhotoChunk, photoStore } from "../src/photo-store.js";
 import plugin from "../src/plugin.js";
 import { collectionName } from "../src/route.js";
 
@@ -12,12 +15,10 @@ import { collectionName } from "../src/route.js";
  * KV, settings, HTTP, logs). The local runner doesn't enforce it, so count.
  */
 const MAX_CALLS = 25;
-/** The most a sandboxed site may hold (design spec, "Size caps"). The routes that create these must enforce it. */
-const CAPS = { sections: 200, updates: 200, photos: 500, cards: 200 };
 const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 
 async function world() {
-	const storage = fakeStorage();
+	const storage = { ...fakeStorage(), photoChunks: createFakeCollection<PhotoChunk>() };
 	const kv = fakeKv();
 	const form = { name: "R", slug: "r", settings: { deadline: null }, pages: [], status: "active", version: 1, createdAt: "t", updatedAt: "t" };
 	await storage.forms.put("f1", form as unknown as StoredForm);
@@ -111,4 +112,21 @@ it("attendees: as many cards as a site may hold, and nothing cached", async () =
 	const { made, result } = await calls("attendees", w, {}, handles);
 	expect(result.data.attendees).toHaveLength(CAPS.cards);
 	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
+});
+
+it("photos/file: the biggest photo, for a guest matched by handle", async () => {
+	const w = await world();
+	const id = "11111111-1111-4111-8111-111111111111";
+	const bytes = new Uint8Array(8 * 1024 * 1024).map((_, i) => i * 7);
+	await w.storage.sections.put("s1", { title: "T", body: "B", visibility: "invited", createdAt: "t", updatedAt: "t", updatedBy: "u", kind: "section", publishedAt: null, position: 1 });
+	await w.storage.photos.put(id, { sectionId: "s1", alt: "A", width: 1, height: 1, contentType: "image/jpeg", position: 1, createdAt: "t" });
+	await photoStore(w.storage.photoChunks).put(id, bytes);
+	// Someone with no invite gets the same answer as for a photo that isn't there.
+	expect((await calls("photos/file", w, { id }, { [ALICE]: "nobody.example" })).result.status).toBe(404);
+	const { made, result } = await calls("photos/file", w, { id });
+	expect(result.status).toBe(200);
+	expect(Buffer.compare(result.body.value, bytes)).toBe(0);
+	expect(made.length, made.join(" ")).toBeLessThanOrEqual(MAX_CALLS);
+	await w.storage.photos.updateIf(id, { where: {}, set: { pending: true } });
+	expect((await calls("photos/file", w, { id })).result.status).toBe(404);
 });

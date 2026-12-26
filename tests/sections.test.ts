@@ -30,11 +30,13 @@ describe("canSee / pageTier", () => {
 		expect([canSee("organizer", "public"), canSee("organizer", "invited"), canSee("organizer", "hidden")]).toEqual([true, true, true]);
 	});
 	it("an uncaptioned photo is organizer-only, on top of its section's visibility", () => {
-		expect(canSeePhoto("invited", "invited", "A view")).toBe(true);
-		expect(canSeePhoto("invited", "invited", "")).toBe(false);
-		expect(canSeePhoto("organizer", "invited", "")).toBe(true);
-		expect(canSeePhoto("invited", "hidden", "A view")).toBe(false);
-		expect(canSeePhoto("public", "invited", "A view")).toBe(false);
+		expect(canSeePhoto("invited", "invited", { alt: "A view" })).toBe(true);
+		expect(canSeePhoto("invited", "invited", { alt: "" })).toBe(false);
+		expect(canSeePhoto("organizer", "invited", { alt: "" })).toBe(true);
+		expect(canSeePhoto("invited", "invited", { alt: "A view", pending: true })).toBe(false);
+		expect(canSeePhoto("organizer", "invited", { alt: "A view", pending: true })).toBe(true);
+		expect(canSeePhoto("invited", "hidden", { alt: "A view" })).toBe(false);
+		expect(canSeePhoto("public", "invited", { alt: "A view" })).toBe(false);
 	});
 	it("the page view never shows hidden content, even to organizers", () => {
 		expect(pageTier("organizer")).toBe("invited");
@@ -120,7 +122,7 @@ describe("listUpdates / moveSection / deleteSectionRow", () => {
 		for (const t of ["A", "B", "C"]) ids.push((await saveSection(c, null, valid({ title: t }), "ed", "t", null)).id);
 		await deleteSectionRow(c, ids[1]!);
 		expect(await moveSection(c, ids[2]!, "up", "t2")).toBe(true);
-		expect((await listSections(c)).map((s) => [s.section.title, s.section.position])).toEqual([["C", 1], ["A", 2]]);
+		expect((await listSections(c)).map((s) => s.section.title)).toEqual(["C", "A"]);
 		expect(await moveSection(c, ids[2]!, "up", "t3")).toBe(false);
 		expect(await moveSection(c, "nope", "down", "t3")).toBe(false);
 	});
