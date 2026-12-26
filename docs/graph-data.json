@@ -340,6 +340,94 @@
       "created_at": "2026-12-25T14:37:01.897135-08:00",
       "updated_at": "2026-12-25T14:37:01.897135-08:00",
       "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":93}"
+    },
+    {
+      "id": 32,
+      "change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "node_type": "action",
+      "title": "EPG-18: accept only EmDash's own hook-failure text and an error class name before the marker",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:45:12.130917-08:00",
+      "updated_at": "2026-12-25T18:45:12.130917-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"commit\":\"f383b5d\",\"confidence\":92}"
+    },
+    {
+      "id": 33,
+      "change_id": "00d7b350-f2c6-45b8-b61d-2ccf3ffc5ab1",
+      "node_type": "outcome",
+      "title": "EPG-18: narrower prefix passes 409 tests; own code still wins over the marker, as agreed",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:45:12.155903-08:00",
+      "updated_at": "2026-12-25T18:45:12.155903-08:00",
+      "metadata_json": "{\"branch\":\"EPG-18-email-error-marker\",\"confidence\":90}"
+    },
+    {
+      "id": 34,
+      "change_id": "90ccbd09-8a3e-4920-9cb1-3a18c62d5b2e",
+      "node_type": "action",
+      "title": "EPG-20: prepare 0.6.0; move entries that shipped in 0.5.0 under it",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:47:23.944976-08:00",
+      "updated_at": "2026-12-25T18:47:23.944976-08:00",
+      "metadata_json": "{\"branch\":\"EPG-20-release-0.6.0\",\"commit\":\"eb6b63e\",\"confidence\":95}"
+    },
+    {
+      "id": 35,
+      "change_id": "dff70e49-9a08-4d7b-bd4c-31e826922023",
+      "node_type": "outcome",
+      "title": "EPG-20: 488 tests, typecheck and smoke on the packed 0.6.0 tarball pass",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:47:23.967398-08:00",
+      "updated_at": "2026-12-25T18:47:23.967398-08:00",
+      "metadata_json": "{\"branch\":\"EPG-20-release-0.6.0\",\"confidence\":95}"
+    },
+    {
+      "id": 36,
+      "change_id": "081dd8a8-d26d-4a40-8dbf-15d3d8020115",
+      "node_type": "goal",
+      "title": "EPG-19: sandboxed build serves the guest routes from the shared handlers",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.687779-08:00",
+      "updated_at": "2026-12-25T18:50:32.687779-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":90}"
+    },
+    {
+      "id": 37,
+      "change_id": "4f159975-00c6-4095-a817-afdf109489fa",
+      "node_type": "option",
+      "title": "sandbox/ private workspace package, thin entry over ../src handlers",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.745417-08:00",
+      "updated_at": "2026-12-25T18:50:32.745417-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":90}"
+    },
+    {
+      "id": 38,
+      "change_id": "6d24c0c6-1520-47f6-b013-f69912ed6a5c",
+      "node_type": "option",
+      "title": "Separate repo or copied handlers for the sandboxed build",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.821340-08:00",
+      "updated_at": "2026-12-25T18:50:32.821340-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":20}"
+    },
+    {
+      "id": 39,
+      "change_id": "53b1b297-de6d-4bb7-bc4a-753edf747a16",
+      "node_type": "decision",
+      "title": "Workspace package; every route answers {ok,data|error}; unexpected errors are generic; siteGuests is a setting honored only for exactly true",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T18:50:32.872325-08:00",
+      "updated_at": "2026-12-25T18:50:32.872325-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"confidence\":88}"
     }
   ],
   "edges": [
@@ -716,6 +804,39 @@
       "weight": 1.0,
       "rationale": "result",
       "created_at": "2026-12-25T14:37:01.913821-08:00"
+    },
+    {
+      "id": 35,
+      "from_node_id": 30,
+      "to_node_id": 32,
+      "from_change_id": "c6946d2b-2b5c-4b86-81b5-9e416817090c",
+      "to_change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Narrower prefix",
+      "created_at": "2026-12-25T18:47:23.975297-08:00"
+    },
+    {
+      "id": 36,
+      "from_node_id": 32,
+      "to_node_id": 33,
+      "from_change_id": "cb87efe0-2389-4cea-86b0-2b64139ccb56",
+      "to_change_id": "00d7b350-f2c6-45b8-b61d-2ccf3ffc5ab1",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Result",
+      "created_at": "2026-12-25T18:47:23.983400-08:00"
+    },
+    {
+      "id": 37,
+      "from_node_id": 34,
+      "to_node_id": 35,
+      "from_change_id": "90ccbd09-8a3e-4920-9cb1-3a18c62d5b2e",
+      "to_change_id": "dff70e49-9a08-4d7b-bd4c-31e826922023",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "Result",
+      "created_at": "2026-12-25T18:47:23.991371-08:00"
     }
   ]
 }

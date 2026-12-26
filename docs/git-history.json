@@ -1,5 +1,21 @@
 [
   {
+    "hash": "eb6b63eafed68cedb53128ace61e7768ed4560cf",
+    "short_hash": "eb6b63e",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T18:47:20-08:00",
+    "message": "chore(EPG-20): release 0.6.0\n\nBumps the version and files the changelog: entries that already shipped in\n0.5.0 move under it, checked against the published package, and its date\nbecomes the npm publish date.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
+    "hash": "f383b5d68e2c2a1f23ba21e1e472b2fea3ad3657",
+    "short_hash": "f383b5d",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T18:43:31-08:00",
+    "message": "fix(EPG-18): accept only the sandboxes' own text before an email error marker\n\nThe prefix could be any short text ending in \": \", so a mail server's reply\nquoted by a provider that doesn't use markers could pose as one. Only\nEmDash's hook-failure text and an error class name are accepted now.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 3
+  },
+  {
     "hash": "ea4097f21f5f1d3f7a2cade07dd0cc81e3ca0957",
     "short_hash": "ea4097f",
     "author": "Bryan Guffey",
