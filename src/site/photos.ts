@@ -56,6 +56,8 @@ async function nextPosition(photos: StorageCollection<Photo>, sectionId: string)
 	return (page.items[0]?.data.position ?? 0) + 1;
 }
 
+const NOT_ON_UPDATES = "Updates don't take photos. Add them to a section.";
+
 /**
  * Bytes first, then the row; if the row can't be written, or the section
  * vanished meanwhile, the object is removed.
@@ -72,7 +74,7 @@ export async function addPhoto(
 	const section = await c.sections.get(sectionId);
 	if (!section) throw GatheringError.notFound("Section not found.");
 	// Updates render in the stream without photos, so they don't take any.
-	if (section.kind === "update") throw GatheringError.badRequest("Updates don't take photos. Add them to a section.");
+	if (section.kind === "update") throw GatheringError.badRequest(NOT_ON_UPDATES);
 	const id = importing?.id ?? crypto.randomUUID();
 	await bucket.put(id, photo.bytes, { httpMetadata: { contentType: photo.contentType } });
 	try {
@@ -92,15 +94,17 @@ export async function addPhoto(
 		if (!importing) await bucket.delete(id).catch(() => undefined);
 		throw error;
 	}
-	// The section may have been deleted, or turned into an update, while the bytes uploaded: its delete
+	// The section may have been deleted while the bytes uploaded: its delete
 	// found no row for this photo. Undo, so nothing is left unreachable. (A
 	// delete that runs after this check sees the row and removes both.)
 	const still = await c.sections.get(sectionId);
-	if (!still || still.kind === "update") {
+	if (!still) {
 		await bucket.delete(id).catch(() => undefined);
 		await c.photos.delete(id);
 		throw GatheringError.notFound("Section not found.");
 	}
+	// Turned into an update meanwhile. The import cleans up, because only it knows whether another try finished.
+	if (importing && still.kind === "update") throw GatheringError.badRequest(NOT_ON_UPDATES);
 	return id;
 }
 

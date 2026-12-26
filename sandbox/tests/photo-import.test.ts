@@ -322,6 +322,25 @@ describe("two runs of one import", () => {
 			if (at < total) expect(said, `deleted at call ${at}`).not.toBe("imported");
 		}
 	});
+	it("never removes a photo another try finished, even when its section has become an update", async () => {
+		// The last look at the section, after this run's own row.
+		const at = (await callNumber("photos.compareAndSet")) + 1;
+		const said = await startImport(ctx(async (n) => {
+			if (n !== at) return;
+			await resumeImport(ctx(), "m1", NOW);
+			await world.storage.sections.put("s1", { ...section, kind: "update", publishedAt: "2026-01-01" });
+		}), input, NOW).then(() => "imported", String);
+		expect(said).toBe("imported");
+		await runSchedule();
+		expect(await outcome()).toEqual(FINISHED);
+	});
+	it("undoes its copy when the section became an update meanwhile", async () => {
+		const at = (await callNumber("photos.compareAndSet")) + 1;
+		await expect(startImport(ctx(async (n) => {
+			if (n === at) await world.storage.sections.put("s1", { ...section, kind: "update", publishedAt: "2026-01-01" });
+		}), input, NOW)).rejects.toThrow(/Updates don't take photos.*still in the Media Library/);
+		expect(await outcome()).toEqual(UNTOUCHED);
+	});
 	it("says so when another try is still at it", async () => {
 		const at = await callNumber("kv.compareAndSet", 2);
 		await startImport(ctx(dies(at)), input, NOW).catch(() => {});

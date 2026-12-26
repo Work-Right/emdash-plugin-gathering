@@ -176,7 +176,8 @@ export async function startImport(ctx: ImportContext, input: { mediaId: string; 
 		// Refused before anything was copied: there's nothing to finish.
 		if (error instanceof GatheringError) {
 			if (error.code === GONE) throw error;
-			await abandon(ctx, mediaId, { value: record, revision: saved.revision });
+			// Not when another try finished it meanwhile.
+			if (!(await abandon(ctx, mediaId, { value: record, revision: saved.revision })) && (await overtaken(ctx, mediaId, record.photoId)) === "finished") return item;
 			throw new GatheringError(error.code, `${error.message} “${item.filename}” wasn't imported. It's still in the Media Library, where anyone with its link can open it.`, error.status);
 		}
 		ctx.log.error("photo import interrupted", { error: String(error) });

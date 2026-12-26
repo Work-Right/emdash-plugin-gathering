@@ -5,7 +5,7 @@ import { GatheringError } from "../errors.js";
 import { isDid } from "../identity.js";
 import { createDmSession, DM_MAX_GRAPHEMES, type DmSession, graphemeCount, resolveHandle, sendDm } from "../messaging/bsky-dm.js";
 import { broadcastHtml } from "../messaging/email-html.js";
-import { isEmail, sendEmail } from "../messaging/email.js";
+import { type EmailAccess, isEmail, sendEmail } from "../messaging/email.js";
 import { readDmConfig } from "../settings.js";
 import { object, trimmed } from "../validation.js";
 import { type Channel, CHANNELS } from "./audiences.js";
@@ -51,7 +51,7 @@ export async function dmSession(ctx: RouteContext, dmPds: string): Promise<DmSes
 	return res.session;
 }
 
-export function requireEmail(ctx: RouteContext) {
+export function requireEmail(ctx: RouteContext): EmailAccess {
 	if (!ctx.email) throw notConfigured("Email");
 	return ctx.email;
 }

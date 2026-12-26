@@ -201,7 +201,7 @@ lives in buildtreat:
   so `orientation.ts` puts that one tag back.
   `photo-store.ts` keeps the bytes as base64 chunks in `photo_chunks`, the one
   collection native doesn't have. `sandbox/src/caps.ts` holds the size caps.
-- **`sandbox/dist/plugin.mjs` is 126.6 KB of the registry's 128 KB.** It can't
+- **`sandbox/dist/plugin.mjs` is 126.7 KB of the registry's 128 KB.** It can't
   be split (the runner loads one module), so share code before adding any. Run
   `pnpm check-size`.
 - **Pure modules over `StorageCollection`.** `src/` holds plain TypeScript:
