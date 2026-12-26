@@ -61,6 +61,9 @@ const DM_MAX = 1000;
 const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
 const graphemes = (s: string) => (segmenter ? [...segmenter.segment(s)].length : [...s].length);
 
+/** What this page calls the fields the server checks. */
+const FIELD_LABELS = { body: "Message", extras: "Also include", to: "Test recipient" };
+
 const newRequestId = () => crypto.randomUUID();
 
 const SETUP: Record<Channel, string> = {
@@ -128,7 +131,7 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 			} else {
 				// Sending this same message again reuses its requestId, so it can't double-send.
 				// A 400 for unusable extras already names them ("Can't send to: …").
-				setError(messageOf(e, "The broadcast couldn't be sent."));
+				setError(messageOf(e, "The broadcast couldn't be sent.", FIELD_LABELS));
 			}
 		} finally {
 			setBusy(false);
@@ -143,7 +146,7 @@ function Compose({ data, onSent }: { data: Audiences; onSent: () => void }) {
 			const res = await call<{ message: string }>("broadcasts/test", { channel, to: testTo, ...(channel === "email" ? { subject } : {}), body });
 			setNote(res.message);
 		} catch (e) {
-			setError(messageOf(e, "The test couldn't be sent."));
+			setError(messageOf(e, "The test couldn't be sent.", FIELD_LABELS));
 		} finally {
 			setBusy(false);
 		}

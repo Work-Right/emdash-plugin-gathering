@@ -93,8 +93,17 @@ describe("setFeatured / shownAttendees / moveFeatured", () => {
 		const c = await setup();
 		await setFeatured(c, B, { shown: true, blurb: "feeds" }, "t");
 		expect(await consoleAttendees(c)).toEqual([
-			{ did: B, name: "Bo", shown: true, blurb: "feeds" },
-			{ did: A, name: "Ada", shown: false, blurb: "" },
+			{ did: B, name: "Bo", handle: null, shown: true, blurb: "feeds" },
+			{ did: A, name: "Ada", handle: null, shown: false, blurb: "" },
+		]);
+	});
+
+	it("the console gives the saved handle, and never guesses a name from another field", async () => {
+		const c = await setup();
+		await c.registrations.put(A, { ...reg(A, "confirmed", "  "), handle: "zed.test", answers: { name: "  ", full_name: "Ada L." } });
+		expect((await consoleAttendees(c)).map((r) => [r.did, r.name, r.handle])).toEqual([
+			[B, "Bo", null],
+			[A, null, "zed.test"],
 		]);
 	});
 });

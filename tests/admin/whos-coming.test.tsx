@@ -18,9 +18,9 @@ function api(opts: { role?: number } = {}) {
 		{
 			"featured/list": () => ({
 				attendees: [
-					{ did: A, name: "Ada", shown: true, blurb: "Builds feeds" },
-					{ did: B, name: "Bo", shown: true, blurb: "" },
-					{ did: C, name: null, shown: false, blurb: "" },
+					{ did: A, name: "Ada", handle: "ada.test", shown: true, blurb: "Builds feeds" },
+					{ did: B, name: "Bo", handle: null, shown: true, blurb: "" },
+					{ did: C, name: null, handle: null, shown: false, blurb: "" },
 				],
 				blurbMax: 140,
 			}),
@@ -40,6 +40,14 @@ describe("Who's coming page", () => {
 		expect((within(ada).getByRole("button", { name: "Move Ada up" }) as HTMLButtonElement).disabled).toBe(true);
 		const nameless = screen.getByText(C).closest("li")!;
 		expect(within(nameless).queryByRole("button", { name: /Move/ })).toBeNull();
+	});
+
+	it("falls back to the saved handle when there's no name, and still shows the DID", async () => {
+		stubApi({ "featured/list": () => ({ attendees: [{ did: C, name: null, handle: "cy.test", shown: false, blurb: "" }], blurbMax: 140 }) });
+		render(<WhosComingPage />);
+		expect(await screen.findByLabelText("Show cy.test on the site")).toBeTruthy();
+		expect(screen.getByLabelText("Blurb for cy.test")).toBeTruthy();
+		expect(screen.getByText(C)).toBeTruthy();
 	});
 
 	it("toggles a card, edits a blurb with a live counter, and reorders", async () => {
@@ -64,7 +72,7 @@ describe("Who's coming page", () => {
 	it("keeps an unsaved blurb when the card is shown or hidden", async () => {
 		let adaShown = true;
 		stubApi({
-			"featured/list": () => ({ attendees: [{ did: A, name: "Ada", shown: adaShown, blurb: "Builds feeds" }], blurbMax: 140 }),
+			"featured/list": () => ({ attendees: [{ did: A, name: "Ada", handle: null, shown: adaShown, blurb: "Builds feeds" }], blurbMax: 140 }),
 			"featured/set": (b) => ((adaShown = Boolean((b as { shown?: boolean }).shown)), { card: b }),
 		});
 		render(<WhosComingPage />);

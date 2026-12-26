@@ -461,6 +461,72 @@
       "created_at": "2026-12-25T19:00:33.646636-08:00",
       "updated_at": "2026-12-25T19:00:33.646636-08:00",
       "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"4268369\",\"confidence\":85}"
+    },
+    {
+      "id": 43,
+      "change_id": "552865b5-a28b-44e4-b797-14c7f0c7bd98",
+      "node_type": "revisit",
+      "title": "EPG-19: card cap is 200, not 500: attendees lists at most 200, so more would be hidden",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T19:04:31.178477-08:00",
+      "updated_at": "2026-12-25T19:04:31.178477-08:00",
+      "metadata_json": "{\"branch\":\"EPG-19-sandboxed-guest-routes\",\"commit\":\"e977f47\",\"confidence\":95}"
+    },
+    {
+      "id": 44,
+      "change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "node_type": "goal",
+      "title": "EPG-21: fix four small admin problems found in the 0.6.0 check",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.502302-08:00",
+      "updated_at": "2026-12-25T21:05:27.502302-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90,\"prompt\":\"A small fix PR for admin problems 1 to 4 from your 0.6.0 check. For problem 4, don't guess at names from arbitrary fields: tell me your approach first if it changes what guests can see publicly.\"}"
+    },
+    {
+      "id": 45,
+      "change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "node_type": "option",
+      "title": "EPG-21: Who's coming falls back to the handle saved with the registration",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.519784-08:00",
+      "updated_at": "2026-12-25T21:05:27.519784-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
+    },
+    {
+      "id": 46,
+      "change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "node_type": "option",
+      "title": "EPG-21: Who's coming looks up Bluesky display names for every registrant",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.535873-08:00",
+      "updated_at": "2026-12-25T21:05:27.535873-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":40}"
+    },
+    {
+      "id": 47,
+      "change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "node_type": "decision",
+      "title": "EPG-21: use the saved verified handle; no network calls, no guessing from form fields, public list unchanged",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.552671-08:00",
+      "updated_at": "2026-12-25T21:05:27.552671-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
+    },
+    {
+      "id": 48,
+      "change_id": "cd9ea74f-ba26-49f0-8c2a-51ccaff7c3b2",
+      "node_type": "action",
+      "title": "EPG-21: name the field in validation messages, clear stale photo errors, show handles in Who's coming",
+      "description": null,
+      "status": "pending",
+      "created_at": "2026-12-25T21:05:27.569227-08:00",
+      "updated_at": "2026-12-25T21:05:27.569227-08:00",
+      "metadata_json": "{\"branch\":\"EPG-21-admin-fixes\",\"confidence\":90}"
     }
   ],
   "edges": [
@@ -947,6 +1013,72 @@
       "weight": 1.0,
       "rationale": "found in code review",
       "created_at": "2026-12-25T19:00:33.654896-08:00"
+    },
+    {
+      "id": 45,
+      "from_node_id": 42,
+      "to_node_id": 43,
+      "from_change_id": "0ae8f152-098a-4c9c-962e-c227ddd73b33",
+      "to_change_id": "552865b5-a28b-44e4-b797-14c7f0c7bd98",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "corrects the card cap",
+      "created_at": "2026-12-25T19:04:31.185052-08:00"
+    },
+    {
+      "id": 46,
+      "from_node_id": 44,
+      "to_node_id": 45,
+      "from_change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "to_change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T21:05:27.576628-08:00"
+    },
+    {
+      "id": 47,
+      "from_node_id": 44,
+      "to_node_id": 46,
+      "from_change_id": "28d058b3-8e1a-48d6-8db7-e9c3d0c1fbec",
+      "to_change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "option",
+      "created_at": "2026-12-25T21:05:27.582359-08:00"
+    },
+    {
+      "id": 48,
+      "from_node_id": 45,
+      "to_node_id": 47,
+      "from_change_id": "9f04e1bf-381a-4857-8945-628101cdd3b5",
+      "to_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "chosen",
+      "created_at": "2026-12-25T21:05:27.588067-08:00"
+    },
+    {
+      "id": 49,
+      "from_node_id": 46,
+      "to_node_id": 47,
+      "from_change_id": "10138e1a-b5a8-4ab5-b392-3d0a5de9eb43",
+      "to_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "rejected: 20+ appview calls, too many for the sandbox",
+      "created_at": "2026-12-25T21:05:27.593620-08:00"
+    },
+    {
+      "id": 50,
+      "from_node_id": 47,
+      "to_node_id": 48,
+      "from_change_id": "2ecae16e-965c-43a5-8880-659c9c60a467",
+      "to_change_id": "cd9ea74f-ba26-49f0-8c2a-51ccaff7c3b2",
+      "edge_type": "leads_to",
+      "weight": 1.0,
+      "rationale": "implementation",
+      "created_at": "2026-12-25T21:05:27.599080-08:00"
     }
   ]
 }

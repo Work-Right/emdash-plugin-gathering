@@ -175,12 +175,15 @@ describe("Form builder page", () => {
 	});
 
 	it("lists the server's validation issues", async () => {
-		api({ save: () => fail(400, "Invalid form definition.", { issues: [{ path: "pages.0.fields", message: "Duplicate field name \"x\"." }] }) });
+		api({ save: () => fail(400, 'Invalid form definition: Duplicate field name "x".', { issues: [{ path: "pages.0.fields", message: "Duplicate field name \"x\"." }] }) });
 		render(<FormBuilderPage />);
 		fireEvent.click(await screen.findByRole("button", { name: "New form" }));
 		fireEvent.change(screen.getByLabelText("Form name"), { target: { value: "X" } });
 		fireEvent.click(screen.getByRole("button", { name: "Create form" }));
+		// Once, in the list: the banner doesn't repeat the server's joined-up copy.
 		expect(await screen.findByText('Duplicate field name "x".')).toBeTruthy();
+		expect(screen.getByText("The form wasn't saved. Fix these first:")).toBeTruthy();
+		expect(screen.queryByText(/Invalid form definition/)).toBeNull();
 	});
 
 	it("shows Editors an access notice", async () => {
