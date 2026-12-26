@@ -4,8 +4,6 @@ Invite-only gatherings for [EmDash CMS](https://github.com/emdash-cms/emdash). G
 
 It's a **native** EmDash plugin (in-process), installed from npm rather than the EmDash registry. It uses React admin pages and a private R2 bucket for photos, which sandboxed plugins can't.
 
-Status: **0.5.**
-
 | Area | Status |
 |---|---|
 | Invites, late passes, waitlist, registration form engine, registrations, CSV export, buildtreat import | Done |
@@ -25,7 +23,7 @@ The plugin's peers are the ones an EmDash site already has (`emdash`, `astro`, `
 // astro.config.mjs
 import { gatheringPlugin } from "emdash-plugin-gathering";
 import { atproto } from "@emdash-cms/auth-atproto";
-import { comailEmail } from "emdash-plugin-comail";
+import comail from "emdash-plugin-comail";
 
 export default defineConfig({
 	integrations: [
@@ -33,12 +31,23 @@ export default defineConfig({
 			authProviders: [atproto({ allowedDIDs: ["did:plc:…", "did:plc:…"] })],
 			plugins: [
 				gatheringPlugin(), // options: { dmPds: "https://your.pds.example", photosBinding: "SITE_MEDIA" }
-				comailEmail({ from: "events@example.com" }), // any EmDash email provider works
 			],
+			sandboxed: [comail], // any EmDash email provider works
 		}),
 	],
 });
 ```
+
+**Email.** The example sends through [`emdash-plugin-comail`](https://github.com/Work-Right/emdash-plugin-comail) 0.2:
+
+```sh
+pnpm add emdash-plugin-comail@0.2.0
+```
+
+- comail 0.2 needs `emdash-plugin-gathering` 0.6.0 or later. With an older version, one refused address stops a whole broadcast.
+- `sandboxed` needs a [sandbox runner](https://docs.emdashcms.com/deployment/plugin-sandbox/). Without one, EmDash doesn't load comail and the site can't send email, so put `comail` in `plugins` instead.
+- Set the API key, account DID and From address under **Admin → Plugins → comail**. No email goes out until all three are set. To have broadcasts sent as broadcasts rather than transactional mail, add `gathering: broadcast` to its Categories.
+- Coming from comail 0.1, where the From address was in `astro.config.mjs`? Follow [its upgrade steps](https://github.com/Work-Right/emdash-plugin-comail#upgrading-from-01) before you deploy.
 
 Capabilities:
 - `network:request`, for two hosts:

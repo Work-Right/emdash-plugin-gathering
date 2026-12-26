@@ -1,5 +1,13 @@
 [
   {
+    "hash": "ec7c18949e65e7329a41ecafd6c3c0c5bb712a26",
+    "short_hash": "ec7c189",
+    "author": "Bryan Guffey",
+    "date": "2026-12-25T23:11:07-08:00",
+    "message": "fix(EPG-24): never clean up a photo another try finished, and fix the npm build\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "files_changed": 5
+  },
+  {
     "hash": "ef1c1d99cdf502292eaa8b17b11a7d66db4a59aa",
     "short_hash": "ef1c1d9",
     "author": "Bryan Guffey",
